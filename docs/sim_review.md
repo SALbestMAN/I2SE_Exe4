@@ -124,3 +124,28 @@ Score: 3 = good, 2 = partial, 1 = poor.
 The scores for the custom simulator assume it is built as planned. Its main risk, the simplified
 physics, is handled in Section 5.
 
+## 5. Decision
+
+We will build our own **lightweight simulator** in Python and OpenCV.
+
+**Main reasons:**
+
+1. **It looks like our real tracks.** No existing simulator has a white paper track with black lines
+   seen from a camera a few centimeters above the floor. Our detection is built for exactly this view.
+2. **Same code everywhere.** The detection and controller modules run unchanged on recorded videos,
+   in the simulation, and on the real car. Only the video source and command output change.
+3. **KISS.** No game engine, no GPU, no cloud account. Students install two Python packages and run it.
+4. **Fast tuning.** The simulator runs faster than real time without a display, so we can test many
+   controller settings automatically and pick the fastest one that never leaves the road.
+5. **Real conditions on demand.** We can add delay, blur, and lighting changes to test the system under
+   the same problems we expect in class.
+
+**How we will keep it close to reality:**
+
+- Use the same camera height, tilt, and field of view measured from the real videos.
+- Compare simulated frames side by side with real frames of the same track type.
+- Measure the real car's turning radius and top speed once we receive it, and update the car model.
+- Add the measured delay of the real system (video + WiFi) to the simulation.
+
+**Secondary option:** the Donkey Car simulator remains a backup for extra testing on different tracks,
+since it uses the same steering and throttle commands and has a Python Gym interface.
