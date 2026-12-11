@@ -168,3 +168,39 @@ Video Input -> Road Detection -> Controller -> Car Interface (or Simulation)
 | FR-32 | The system shall measure lap time, laps per minute, and number of road departures in the simulation. |
 | FR-33 | The system shall measure detection accuracy on labeled frames from real videos. |
 | FR-34 | The system shall support automatic tuning of controller parameters in the simulation. |
+
+## 4. Non-Functional Requirements
+
+### 4.1 Performance
+
+| ID | Requirement |
+|----|-------------|
+| NFR-1 | Processing one frame (detection + control) shall take less than 20 ms on a standard laptop. |
+| NFR-2 | The system shall keep up with the camera frame rate (about 25 FPS) without building a backlog. |
+| NFR-3 | End-to-end latency (camera to command sent) shall be below 200 ms. |
+| NFR-4 | The car shall complete at least one full lap in under 60 seconds without a road departure. |
+
+### 4.2 Reliability and Safety
+
+| ID | Requirement |
+|----|-------------|
+| NFR-5 | The car shall stop if the program crashes, the connection is lost, or the user presses Stop. |
+| NFR-6 | A single bad frame shall not cause a sudden large steering change. |
+| NFR-7 | The middle line shall be detected correctly in at least 90% of frames of the sample videos. |
+
+### 4.3 Usability
+
+| ID | Requirement |
+|----|-------------|
+| NFR-8 | Installation shall require only `pip install -r requirements.txt`. |
+| NFR-9 | A race shall be started with a single command or a single button on the web page. |
+| NFR-10 | All tunable parameters shall be grouped in one place, with clear names and comments. |
+
+### 4.4 Maintainability and Portability
+
+| ID | Requirement |
+|----|-------------|
+| NFR-11 | Detection, control, car interface, and simulation shall be separate modules. |
+| NFR-12 | The same detection and control code shall run on videos, in the simulation, and on the car. |
+| NFR-13 | The system shall run on Windows, macOS, and Linux. |
+
