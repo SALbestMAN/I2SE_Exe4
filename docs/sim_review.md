@@ -149,3 +149,16 @@ We will build our own **lightweight simulator** in Python and OpenCV.
 
 **Secondary option:** the Donkey Car simulator remains a backup for extra testing on different tracks,
 since it uses the same steering and throttle commands and has a Python Gym interface.
+
+## 6. References
+
+- Donkey Car Simulator documentation: https://docs.donkeycar.com/guide/deep_learning/simulator/
+- gym-donkeycar releases: https://github.com/tawnkramer/gym-donkeycar/releases
+- CARLA quick start and requirements: https://carla.readthedocs.io/en/latest/getting_started/
+- Gym-Duckietown repository: https://github.com/duckietown/gym-duckietown
+- Duckietown simulation (legacy notice): https://docs.duckietown.com/ente/duckietown-manual/70-developer-manual/simulation/gym-simulation-in-duckietown.html
+- AWS DeepRacer FAQ: https://aws.amazon.com/deepracer/faqs/
+- AWS DeepRacer physical racing article: https://aws.amazon.com/blogs/machine-learning/aws-deepracer-how-to-master-physical-racing
+- DeepRacer paper (sim-to-real RL): https://arxiv.org/abs/1911.01562
+- Microsoft AirSim project page: https://www.microsoft.com/en-us/research/project/airsim
+- Udacity self-driving car simulator: https://github.com/udacity/self-driving-car-sim
