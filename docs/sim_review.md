@@ -104,3 +104,23 @@ A simulator written by us in Python with OpenCV and NumPy:
 - **Weaknesses:** simplified physics (no tire slip, no suspension); no 3D objects above the floor
   (people, tables), which our detection ignores anyway; we have to build and validate it ourselves.
 
+## 4. Comparison
+
+Score: 3 = good, 2 = partial, 1 = poor.
+
+| Criterion | Donkey Car | CARLA | Duckietown | DeepRacer | AirSim | Udacity | **Custom** |
+|-----------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| C1 Visual similarity | 1 | 1 | 2 | 1 | 1 | 1 | **3** |
+| C2 Camera similarity | 2 | 2 | 2 | 2 | 2 | 1 | **3** |
+| C3 Vehicle similarity | 3 | 2 | 1 | 3 | 2 | 2 | **3** |
+| C4 Custom tracks | 2 | 2 | 2 | 1 | 1 | 1 | **3** |
+| C5 Ease of setup | 2 | 1 | 2 | 2 | 1 | 2 | **3** |
+| C6 Hardware requirements | 2 | 1 | 3 | 3 | 1 | 2 | **3** |
+| C7 Python integration | 3 | 3 | 3 | 1 | 3 | 2 | **3** |
+| C8 Speed and control | 2 | 2 | 3 | 1 | 2 | 1 | **3** |
+| C9 Project status | 2 | 3 | 1 | 2 | 1 | 1 | **3** |
+| **Total (out of 27)** | 19 | 17 | 19 | 16 | 14 | 13 | **27** |
+
+The scores for the custom simulator assume it is built as planned. Its main risk, the simplified
+physics, is handled in Section 5.
+
