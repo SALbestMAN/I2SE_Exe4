@@ -236,3 +236,12 @@ recordings/<run_name>/
 └── commands.csv      time,frame,wheel,speed
 ```
 
+## 6. Acceptance Criteria
+
+The system is accepted when all of the following are shown:
+
+1. On a given FPV video, the middle line is drawn in yellow and the Wheel and Speed values are displayed, in real time.
+2. In the simulation, the car completes laps autonomously using the same control code.
+3. On the real track, the car completes at least one full lap in under 60 seconds with no road departure and no human control.
+4. Every race is recorded with the original video, the overlay video, and the CSV file.
+5. A race can be started and stopped from a smartphone.
