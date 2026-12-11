@@ -204,3 +204,35 @@ Video Input -> Road Detection -> Controller -> Car Interface (or Simulation)
 | NFR-12 | The same detection and control code shall run on videos, in the simulation, and on the car. |
 | NFR-13 | The system shall run on Windows, macOS, and Linux. |
 
+## 5. External Interfaces
+
+### 5.1 Car Video
+
+- Protocol: RTSP
+- URL: `rtsp://172.16.11.1/live/ch00_1`
+- Frame rate: about 25 FPS
+
+### 5.2 Car Control
+
+- Protocol: UDP
+- Address: `172.16.11.1:23458`
+- Packet: 16 bytes
+  - Byte 9: steering (`0x80` = straight)
+  - Byte 10: throttle (`0x80` = stop, higher = forward)
+  - Byte 14: checksum, XOR of bytes 9, 10, and 11
+- Rate: at least 20 packets per second
+
+### 5.3 Web Interface
+
+- Served from the laptop over HTTP on the local network.
+- Opened from a phone browser by entering the laptop's address.
+
+### 5.4 Output Files
+
+```
+recordings/<run_name>/
+├── original.mp4
+├── overlay.mp4
+└── commands.csv      time,frame,wheel,speed
+```
+
