@@ -93,3 +93,78 @@ Video Input -> Road Detection -> Controller -> Car Interface (or Simulation)
 - The middle line is dashed and the side lines are solid.
 - The laptop and the car are on the same network during a race.
 
+## 3. Functional Requirements
+
+### 3.1 Video Input
+
+| ID | Requirement |
+|----|-------------|
+| FR-1 | The system shall read frames from the car's RTSP stream. |
+| FR-2 | The system shall read frames from a recorded video file. |
+| FR-3 | The system shall read frames from the simulation. |
+| FR-4 | When reading a live stream, the system shall always process the most recent frame and drop older ones. |
+
+### 3.2 Road Detection
+
+| ID | Requirement |
+|----|-------------|
+| FR-5 | The system shall detect the drivable road area in each frame. |
+| FR-6 | The system shall compute the middle line of the road in each frame. |
+| FR-7 | The system shall work on both the paper track and the mat track without manual changes. |
+| FR-8 | The system shall ignore everything above the road (people, walls, furniture). |
+| FR-9 | When the road is not found in a frame, the system shall use the last valid result for a short time and mark the result as uncertain. |
+
+### 3.3 Control
+
+| ID | Requirement |
+|----|-------------|
+| FR-10 | The system shall compute a Wheel command (0% - 100%) for every processed frame. |
+| FR-11 | The system shall compute a Speed command (0% - 100%) for every processed frame. |
+| FR-12 | The system shall increase speed on straight sections and reduce it before and during turns. |
+| FR-13 | The system shall reduce speed when the detection is uncertain, and stop the car when the road is lost for more than 0.5 seconds. |
+| FR-14 | The system shall never command reverse. |
+
+### 3.4 Car Interface
+
+| ID | Requirement |
+|----|-------------|
+| FR-15 | The system shall convert Wheel and Speed percentages into the car's packet format. |
+| FR-16 | The system shall send the current command to the car at least 20 times per second. |
+| FR-17 | The system shall send a stop command when a run ends, when the program exits, or when an error occurs. |
+| FR-18 | The mapping between percentages and the car's byte values shall be configurable for calibration. |
+
+### 3.5 Simulation
+
+| ID | Requirement |
+|----|-------------|
+| FR-19 | The simulation shall render an FPV view similar to the real camera (height, angle, field of view). |
+| FR-20 | The simulation shall support both track types. |
+| FR-21 | The simulation shall model the car's movement, steering limits, and speed. |
+| FR-22 | The simulation shall detect road departures and measure lap times. |
+| FR-23 | The simulation shall support an artificial delay to imitate the real system latency. |
+
+### 3.6 Overlay and Recording
+
+| ID | Requirement |
+|----|-------------|
+| FR-24 | The system shall draw the middle line in yellow on the video. |
+| FR-25 | The system shall display the current Wheel and Speed values on the video. |
+| FR-26 | For every run, the system shall save the original video, the overlay video, and a CSV file. |
+| FR-27 | The CSV file shall contain the columns `time, frame, wheel, speed`, with one row per frame of the original video. |
+
+### 3.7 Web Interface
+
+| ID | Requirement |
+|----|-------------|
+| FR-28 | The system shall provide a web page that works on a smartphone browser. |
+| FR-29 | The web page shall have Start and Stop buttons. |
+| FR-30 | The web page shall show the live overlay video and the current Wheel and Speed. |
+| FR-31 | The Stop button shall stop the car immediately. |
+
+### 3.8 Benchmark
+
+| ID | Requirement |
+|----|-------------|
+| FR-32 | The system shall measure lap time, laps per minute, and number of road departures in the simulation. |
+| FR-33 | The system shall measure detection accuracy on labeled frames from real videos. |
+| FR-34 | The system shall support automatic tuning of controller parameters in the simulation. |
