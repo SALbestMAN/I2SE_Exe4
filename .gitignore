@@ -1,0 +1,8 @@
+videos/
+recordings/
+__pycache__/
+*.pyc
+venv/
+.DS_Store
+labels/frames/
+labels/worst/
