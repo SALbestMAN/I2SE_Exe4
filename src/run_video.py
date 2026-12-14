@@ -30,14 +30,16 @@ def main() -> None:
     ap.add_argument("video", help="path to a video file (or an rtsp:// URL)")
     ap.add_argument("--out", default="recordings", help="output folder")
     ap.add_argument("--show", action="store_true", help="show a live window")
-    ap.add_argument("--debug", action="store_true", help="draw the line mask and dashes")
+    ap.add_argument(
+        "--debug", action="store_true", help="draw the line mask and dashes"
+    )
     args = ap.parse_args()
 
     cap = cv2.VideoCapture(args.video)
     if not cap.isOpened():
         raise SystemExit(f"Cannot open {args.video}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    if fps > 120 or fps < 1:      # some phone videos report nonsense
+    if fps > 120 or fps < 1:  # some phone videos report nonsense
         fps = 25.0
     W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     H = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -47,7 +49,9 @@ def main() -> None:
     os.makedirs(out_dir, exist_ok=True)
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     writer = cv2.VideoWriter(os.path.join(out_dir, "overlay.mp4"), fourcc, fps, (W, H))
-    original = cv2.VideoWriter(os.path.join(out_dir, "original.mp4"), fourcc, fps, (W, H))
+    original = cv2.VideoWriter(
+        os.path.join(out_dir, "original.mp4"), fourcc, fps, (W, H)
+    )
     csv_file = open(os.path.join(out_dir, "commands.csv"), "w", newline="")
     log = csv.writer(csv_file)
     log.writerow(["time", "frame", "wheel", "speed"])
@@ -82,8 +86,10 @@ def main() -> None:
     csv_file.close()
     cv2.destroyAllWindows()
     if frame_i:
-        print(f"{frame_i} frames, processing {1000 * t_proc / frame_i:.1f} ms/frame "
-              f"({frame_i / t_proc:.0f} FPS possible)  ->  {out_dir}")
+        print(
+            f"{frame_i} frames, processing {1000 * t_proc / frame_i:.1f} ms/frame "
+            f"({frame_i / t_proc:.0f} FPS possible)  ->  {out_dir}"
+        )
 
 
 if __name__ == "__main__":
