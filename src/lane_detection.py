@@ -53,8 +53,8 @@ class DetectorConfig:
     row_step: int = 2  # scan every N-th row
     min_run_frac: float = 0.12  # road narrower than this (x expected width) = end
     horizon: float = 0.52  # horizon row (fraction of height), set by camera tilt
-    road_width_k: float = (
-        3.0  # road width growth (px per row below horizon, at width 320)
+    road_width_m: float = (
+        0.25  # starting guess of the road width (m); learned while driving
     )
     road_learn_rate: float = 0.25  # how fast the remembered road colour adapts
     hold_frames: int = 10  # keep last line this long when road is lost
@@ -74,6 +74,12 @@ class DetectorConfig:
     side_dC: float = 22.0  # ... and road colour within this
     edge_weight: float = 0.4  # a mark without road on both sides counts this much
     dash_max_len: float = 0.6  # a dash is shorter than this (x road width at its row)
+    dash_min_steep: float = (
+        0.0  # the first dash of a line goes up the image at least this much (sin)
+    )
+    enclosed_dash_w: float = (
+        0.3  # enclosed mark narrower than this (x road width) = dash
+    )
     dash_min_gap: float = 0.25  # dashes have a gap of at least this (x dash length)
 
 
@@ -106,36 +112,66 @@ class LaneDetector:
         self.road_lab: np.ndarray | None = None
         self.prev_path: np.ndarray | None = None
         self.missed = 0
-        # road width model: width(y) = k * (y - y_h)   (flat ground, pinhole camera)
+        # road width model: width(y) = k * g(y), k = road width in metres and g(y) = pixels per
+        # metre (sideways) at image row y, from the camera model (lens distortion included)
         self.k: float | None = None
         self.y_h: float | None = None
+        self._g: np.ndarray | None = None
 
     def reset(self) -> None:
         self.__init__(self.cfg)
 
     # ------------------------------------------------------------------
+    def _make_g(self, W: int, H: int) -> None:
+        from geometry import CameraGeometry
+
+        cam = CameraGeometry()
+        g = np.zeros(H)
+        for v in range(H):
+            fw, _ = cam.to_ground(cam.width / 2, (v + 0.5) * cam.height / H)
+            if not np.isfinite(fw) or fw <= 0:
+                continue
+            us = []
+            for r in (-0.5, 0.5):
+                xd, yd = r / fw, cam.height_m / fw
+                xu, yu = xd, yd
+                for _ in range(4):
+                    r2 = (xu**2 + yu**2) / ((cam.width / 2 / cam.f) ** 2)
+                    xu, yu = xd / (1 + cam.distortion * r2), yd / (
+                        1 + cam.distortion * r2
+                    )
+                us.append(xu * cam.f + cam.width / 2)
+            g[v] = (us[1] - us[0]) * W / cam.width
+        self._g = g
+        self.y_h = float(np.argmax(g > 0)) if (g > 0).any() else cam.horizon * H
+
+    def g(self, y):
+        yi = np.clip(np.asarray(y, float), 0, len(self._g) - 1).astype(int)
+        return self._g[yi]
+
     def _expected_width(self, y: float) -> float | None:
         if self.k is None:  # start from the default road width
-            self.k = self.cfg.road_width_k * self.cfg.work_width / 320
-        if self.y_h is None:
+            self.k = self.cfg.road_width_m
+        if self._g is None:
             return None
-        return max(0.0, self.k * (y - self.y_h))
+        return float(self.k * self.g(y))
 
     def _update_width_model(self, ys, widths, H):
-        """Road width in pixels grows linearly below the horizon: w = k * (y - y_h).
-        The horizon row is fixed by the camera mount; we only learn k."""
-        if len(ys) < 6:
+        """Learn the road width in metres from rows where both edges are visible."""
+        if len(ys) < 6 or self._g is None:
             return
         ys, widths = np.asarray(ys, float), np.asarray(widths, float)
-        y_h = self.cfg.horizon * H
-        ok = ys > y_h + 5
+        gy = self.g(ys)
+        ok = (ys > self.y_h + 5) & (gy > 0)
         if ok.sum() < 6:
             return
-        k_def = self.cfg.road_width_k * self.cfg.work_width / 320
         k = float(
-            np.clip(np.median(widths[ok] / (ys[ok] - y_h)), 0.5 * k_def, 2.0 * k_def)
+            np.clip(
+                np.median(widths[ok] / gy[ok]),
+                0.5 * self.cfg.road_width_m,
+                2.0 * self.cfg.road_width_m,
+            )
         )
-        self.y_h = y_h
         self.k = 0.92 * self.k + 0.08 * k
 
     # ------------------------------------------------------------------
@@ -149,11 +185,12 @@ class LaneDetector:
         ok = fy > self.y_h + 5
         if ok.sum() < 5:
             return path
-        k = float(np.median(fw[ok] / (fy[ok] - self.y_h)))
+        gy = self.g(fy[ok])
+        k = float(np.median(fw[ok] / np.maximum(gy, 1e-6)))
         ys = np.array([r_[0] for r_ in rows])
         mids = np.full(len(rows), np.nan)
         for i, ((y, l, r, tl, tr), (mid, _)) in enumerate(zip(rows, path)):
-            ew = k * (y - self.y_h)
+            ew = k * float(self.g(y))
             if tl and tr:
                 continue  # both edges outside the image: unknown here
             if not tl and not tr:
@@ -353,10 +390,11 @@ class LaneDetector:
         n = len(D)
         if n < 2:
             return None
-        nxt = [None] * n  # best next dash for each dash
+        # possible links i -> j (distance, size and "no solid line in between" checks)
+        links = [[] for _ in range(n)]
+        cos_loose = np.cos(np.radians(cfg.dash_angle + 15))
         for i in range(n):
             xi, yi, uxi, uyi, li = D[i][:5]
-            best = None
             for j in range(n):
                 if j == i:
                     continue
@@ -373,7 +411,9 @@ class LaneDetector:
                 if gap < -0.2 * li:  # overlapping: same mark
                     continue
                 vx, vy = dx / dist, dy / dist
-                if vx * uxi + vy * uyi < cosmax or abs(vx * uxj + vy * uyj) < cosmax:
+                if (
+                    abs(vx * uxj + vy * uyj) < cos_loose
+                ):  # the next dash points along the link
                     continue
                 if lj > 1.4 * li + 3:  # farther dashes look smaller
                     continue
@@ -383,17 +423,43 @@ class LaneDetector:
                     (xj - vx * 0.6 * lj, yj - vy * 0.6 * lj),
                 ):
                     continue  # a solid line is in between
-                if best is None or dist < best[0]:
-                    best = (dist, j)
-            nxt[i] = None if best is None else best[1]
+                links[i].append((dist, j, vx, vy))
+
+        def walk(i):
+            """Follow the line: the next dash must lie along the current direction, which
+            starts as the first dash's direction and then follows the links (so the
+            line may bend, as in a U-turn)."""
+            ch, seen = [i], {i}
+            dx_, dy_ = D[i][2], D[i][3]
+            while len(ch) < 30:
+                best = None
+                for dist, j, vx, vy in links[ch[-1]]:
+                    if j in seen or vx * dx_ + vy * dy_ < cosmax:
+                        continue
+                    if best is None or dist < best[0]:
+                        best = (dist, j, vx, vy)
+                if best is None:
+                    break
+                _, j, vx, vy = best
+                uxj, uyj = D[j][2], D[j][3]
+                if uxj * vx + uyj * vy < 0:
+                    uxj, uyj = -uxj, -uyj
+                dx_, dy_ = vx + uxj, vy + uyj  # new direction: link + dash
+                nrm = np.hypot(dx_, dy_) or 1.0
+                dx_, dy_ = dx_ / nrm, dy_ / nrm
+                ch.append(j)
+                seen.add(j)
+            return ch
+
         scored = []
         for i in range(n):
             if D[i][1] < 0.4 * rh:  # must start near the car
                 continue
-            ch, seen = [i], {i}
-            while nxt[ch[-1]] is not None and nxt[ch[-1]] not in seen and len(ch) < 30:
-                ch.append(nxt[ch[-1]])
-                seen.add(ch[-1])
+            if (
+                abs(D[i][3]) < cfg.dash_min_steep
+            ):  # first dash must point away from the car
+                continue
+            ch = walk(i)
             if len(ch) < 2:
                 continue
             x0, y0_, ux, uy, l0 = D[ch[0]][:5]
@@ -498,8 +564,8 @@ class LaneDetector:
         H = int(round(H0 * W / W0))
         img = cv2.resize(frame_bgr, (W, H), interpolation=cv2.INTER_AREA)
         y0 = int(H * cfg.roi_top)
-        if self.y_h is None:
-            self.y_h = cfg.horizon * H
+        if self._g is None or len(self._g) != H:
+            self._make_g(W, H)
             self._expected_width(H)  # initialise k
         roi = cv2.GaussianBlur(img[y0:], (5, 5), 0)
         rh = roi.shape[0]
@@ -560,6 +626,18 @@ class LaneDetector:
             & (left + wid < W - 1)
         )
         small |= near_dash
+        # A mark that road surrounds on the left, right and below (does not touch those image
+        # borders) and is much narrower than the road at its row is a middle-line dash, even
+        # when it is big because it is close to the camera.
+        for i in range(1, n):
+            if small[i]:
+                continue
+            l_, t_, w_, h_ = stats[i, :4]
+            if l_ <= 0 or l_ + w_ >= W - 1 or t_ + h_ >= rh - 1 or h_ > 0.7 * rh:
+                continue
+            ew = self._expected_width(float(t_ + h_ + y0))
+            if ew and w_ < cfg.enclosed_dash_w * ew:
+                small[i] = True
         small[0] = False
         dash_ids = np.nonzero(small)[0]
         keep = ~small
