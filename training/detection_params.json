@@ -1,0 +1,48 @@
+{
+  "params": {
+    "color_threshold": 46.5909,
+    "line_threshold": 15.0,
+    "min_run_frac": 0.1035,
+    "dash_contrast": 39.3356,
+    "dash_min_elong": 1.3326,
+    "dash_angle": 31.9015,
+    "dash_max_gap": 4.0932,
+    "dash_ring_chroma": 24.0925,
+    "side_dL": 47.488,
+    "side_dC": 18.973,
+    "edge_weight": 0.0566,
+    "dash_max_len": 0.7062,
+    "dash_min_gap": 0.05,
+    "enclosed_dash_w": 0.3474
+  },
+  "report": {
+    "before": {
+      "tuning": {
+        "mean_cm": 2.0803171132163683,
+        "median_cm": 1.218661278085809,
+        "good": 0.8461538461538461,
+        "n": 104
+      },
+      "held_out": {
+        "mean_cm": 2.437238576228012,
+        "median_cm": 1.063029906797093,
+        "good": 0.796875,
+        "n": 64
+      }
+    },
+    "after": {
+      "tuning": {
+        "mean_cm": 1.676160818296484,
+        "median_cm": 1.187377258406694,
+        "good": 0.8942307692307693,
+        "n": 104
+      },
+      "held_out": {
+        "mean_cm": 2.1671634036137206,
+        "median_cm": 0.988604433603324,
+        "good": 0.78125,
+        "n": 64
+      }
+    }
+  }
+}
