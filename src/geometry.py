@@ -21,12 +21,12 @@ import numpy as np
 
 @dataclass
 class CameraGeometry:
-    width: int = 848             # reference image size (any image with the same shape ratio works)
+    width: int = 848  # reference image size (any image with the same shape ratio works)
     height: int = 478
-    height_m: float = 0.06       # camera height above the floor
-    hfov_deg: float = 118.0      # horizontal field of view
-    horizon: float = 0.535       # horizon row as a fraction of the image height
-    distortion: float = 0.12     # barrel distortion strength (0 = none)
+    height_m: float = 0.06  # camera height above the floor
+    hfov_deg: float = 118.0  # horizontal field of view
+    horizon: float = 0.535  # horizon row as a fraction of the image height
+    distortion: float = 0.12  # barrel distortion strength (0 = none)
 
     @property
     def f(self) -> float:
@@ -37,7 +37,7 @@ class CameraGeometry:
         f = self.f
         xd = (np.asarray(u, dtype=np.float64) - self.width / 2) / f
         yd = (np.asarray(v, dtype=np.float64) - self.horizon * self.height) / f
-        r2 = (xd ** 2 + yd ** 2) / ((self.width / 2 / f) ** 2)
+        r2 = (xd**2 + yd**2) / ((self.width / 2 / f) ** 2)
         scale = 1 + self.distortion * r2
         return xd * scale, yd * scale
 
