@@ -129,11 +129,20 @@ class Controller:
                 # 2) pure pursuit on the look-ahead point
                 k_prev = getattr(self, "_k_path", 0.0)
                 Ld = (c.lookahead_min + c.lookahead_per_ms * max(pv, self.v_est)) / (1 + c.lookahead_curve * k_prev)
-                Ld = max(Ld, 0.10)
+                Ld = max(Ld, 0.12)
                 s = self._arc_length(ahead)
-                if s[-1] >= Ld:
-                    tx = np.interp(Ld, s, ahead[:, 0])
-                    ty = np.interp(Ld, s, ahead[:, 1])
+                # the look-ahead point: the first point of the line that is at least Ld away from
+                # the (predicted) car - measured straight, not along the line. Measuring along the
+                # line from its first point picked targets right beside the car when the predicted
+                # position was close to the line, and the steering jumped from side to side.
+                r = np.hypot(ahead[:, 0], ahead[:, 1])
+                far = np.flatnonzero(r >= Ld)
+                if len(far) and far[0] > 0:
+                    j = far[0]
+                    t = (Ld - r[j - 1]) / max(r[j] - r[j - 1], 1e-6)
+                    tx, ty = ahead[j - 1] + np.clip(t, 0, 1) * (ahead[j] - ahead[j - 1])
+                elif len(far):
+                    tx, ty = ahead[0]
                 else:
                     # The camera sees less road than the look-ahead (tight turn, very low camera).
                     # Continue the line past its end, keeping the way it is bending.
