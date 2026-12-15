@@ -70,6 +70,7 @@ class DetectorConfig:
     dash_max_len: float = 0.6      # a dash is shorter than this (x road width at its row)
     dash_min_steep: float = 0.0   # the first dash of a line goes up the image at least this much (sin)
     enclosed_dash_w: float = 0.3   # enclosed mark narrower than this (x road width) = dash
+    coloured_road: float = 18.0   # road chroma above this = coloured board (pink): colour test both ways
     dash_min_gap: float = 0.25     # dashes have a gap of at least this (x dash length)
 
 
@@ -550,7 +551,12 @@ class LaneDetector:
         dL = np.clip(dL, 0, 255)
         chroma = np.abs(lab[..., 1] - 128) + np.abs(lab[..., 2] - 128)
         road_chroma = abs(int(rl[1]) - 128) + abs(int(rl[2]) - 128)
-        dC = np.clip(chroma - road_chroma, 0, 255)
+        if road_chroma > cfg.coloured_road:
+            # A coloured road (pink board): anything of another colour is not road, also when it
+            # is LESS colourful (the grey floor around the board).
+            dC = np.abs(lab[..., 1] - rl[1]) + np.abs(lab[..., 2] - rl[2])
+        else:
+            dC = np.clip(chroma - road_chroma, 0, 255)
         dist = (0.8 * dL + 1.5 * dC).astype(np.float32)
         nonroad = (dist > cfg.color_threshold).astype(np.uint8) * 255
 

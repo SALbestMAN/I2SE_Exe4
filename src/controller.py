@@ -45,25 +45,25 @@ from lane_detection import LaneResult
 @dataclass
 class ControllerConfig:
     # --- the car (must match the real car) ---
-    wheelbase: float = 0.07       # m
-    max_steer_deg: float = 30.0   # wheel angle at Wheel = 0% / 100%
-    max_speed_ms: float = 1.2     # m/s at Speed = 100%
+    wheelbase: float = 0.084      # m  (real car, simulator units; see sim/car.py)
+    max_steer_deg: float = 20.5   # wheel angle at Wheel = 0% / 100%
+    max_speed_ms: float = 1.36    # m/s at Speed = 100%
     speed_tau: float = 0.25       # s, how fast the car reaches the commanded speed
     latency_s: float = 0.12       # s, picture age + time for a command to reach the car
     camera_forward_m: float = 0.05  # camera position ahead of the rear axle
     fps: float = 25.0
     # --- driving style: TRAINED in the simulator (src/train.py --boards-only: the 3 real boards) ---
-    lookahead_min: float = 0.119   # m, look-ahead when slow
-    lookahead_per_ms: float = 0.0  # extra look-ahead per m/s of speed
-    lookahead_curve: float = 1.458  # shorten the look-ahead in turns: Ld / (1 + this * curvature)
-    a_lat: float = 2.265            # m/s^2, allowed sideways acceleration in turns
-    a_brake: float = 2.763          # m/s^2, how hard we assume the car can slow down
-    min_speed: float = 21.773       # % never slower than this while driving (car must keep moving)
+    lookahead_min: float = 0.08   # m, look-ahead when slow
+    lookahead_per_ms: float = 0.022  # extra look-ahead per m/s of speed
+    lookahead_curve: float = 2.362  # shorten the look-ahead in turns: Ld / (1 + this * curvature)
+    a_lat: float = 0.8            # m/s^2, allowed sideways acceleration in turns
+    a_brake: float = 2.132          # m/s^2, how hard we assume the car can slow down
+    min_speed: float = 15.562       # % never slower than this while driving (car must keep moving)
     max_speed: float = 100.0      # %
     lost_speed: float = 15.0      # % while using the remembered line
-    speed_up_rate: float = 9.522    # % per frame, how fast speed may increase (smooth acceleration)
-    wheel_rate: float = 18.242      # % per frame, max steering change (protects from single bad frames)
-    edge_turn_speed: float = 20.631 # % speed when the road leaves the image to the side (sharp turn)
+    speed_up_rate: float = 6.381    # % per frame, how fast speed may increase (smooth acceleration)
+    wheel_rate: float = 22.865      # % per frame, max steering change (protects from single bad frames)
+    edge_turn_speed: float = 24.296 # % speed when the road leaves the image to the side (sharp turn)
 
 
 class Controller:

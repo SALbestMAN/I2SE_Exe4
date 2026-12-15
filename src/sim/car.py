@@ -20,11 +20,14 @@ from dataclasses import dataclass
 
 @dataclass
 class CarConfig:
-    wheelbase: float = 0.07        # m, distance between front and rear axle
-    width: float = 0.06            # m
-    max_steer_deg: float = 30.0    # full lock
+    # Measured on the real car (15 Dec): 7 cm long, full-lock circle about 3.5 car lengths across
+    # (radius ~0.12 m real). In simulator units (x1.86, see photo_track.py) the turning radius is
+    # 0.23 m: wheelbase 0.084 m (4.5 cm real) with 20.5 deg full lock.
+    wheelbase: float = 0.084       # m, distance between front and rear axle
+    width: float = 0.065           # m
+    max_steer_deg: float = 20.5    # full lock
     steer_rate_deg: float = 300.0  # how fast the wheels can turn (deg/s)
-    max_speed: float = 1.2         # m/s at Speed = 100%
+    max_speed: float = 1.36        # m/s at Speed = 100%  (0.73 m/s real x 1.86)
     speed_tau: float = 0.25        # s, how fast the speed follows the command
     # Toy-car quirks (0 = ideal car). Measure them on the real car.
     throttle_deadzone: float = 0.0 # % : below this throttle the motor does not move the car

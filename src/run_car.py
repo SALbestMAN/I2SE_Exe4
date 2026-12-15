@@ -204,6 +204,15 @@ def main() -> None:
         ccfg.max_speed_ms = cfg.speed_ms_at_max * cfg.world_scale
     detector, controller = LaneDetector(), Controller(ccfg)
 
+    # closing the terminal or killing the program must still stop the car and save the videos
+    import signal
+
+    def _quit(*_):
+        raise KeyboardInterrupt
+    for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        if sig is not None:
+            signal.signal(sig, _quit)
+
     out_dir = os.path.join(ROOT, "recordings", "car_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
     writers = None
     frame_no, rec_frame, lost_since = 0, 0, None
@@ -274,15 +283,19 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+            if sig is not None:
+                signal.signal(sig, signal.SIG_IGN)           # a 2nd Ctrl+C must not break the saving
         race.quit = True
-        link.close()                                         # sends STOP several times
-        cam.close()
-        server.shutdown()
+        link.stop()                                          # stop the car first
         if writers:
             writers[0].release()
             writers[1].release()
             writers[2].close()
             print(f"Saved: {out_dir}  ({rec_frame} frames)")
+        link.close()                                         # sends STOP several more times
+        cam.close()
+        server.shutdown()
         cv2.destroyAllWindows()
         print("Car stopped.")
 
