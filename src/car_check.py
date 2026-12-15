@@ -11,9 +11,10 @@ Steps (results are saved in car.json and used by run_car.py):
   4. Straight trim - steering byte that drives straight (car on the floor, 1 m free space)
   5. Floor start   - lowest power that moves the car ON THE FLOOR (automatic, camera)
   6. Delay         - time from "go" to the camera seeing motion (automatic, car on the floor)
-  7. Turning circle- full lock; power raised until it drives; you measure the circle with a tape
-  8. Top speed     - 1.5 s at the highest throttle; you measure the distance with a tape
-  9. Manual drive  - drive with the keyboard and record a video (W/S, A/D, SPACE, Q)
+  7. Video delay   - camera looks at the laptop screen, which flashes (camera + WiFi delay only)
+  8. Turning circle- full lock; power raised until it drives; you measure the circle with a tape
+  9. Top speed     - 1.5 s at the highest throttle; you measure the distance with a tape
+  10. Manual drive - drive with the keyboard and record a video (W/S, A/D, SPACE, Q)
 
 Always keep a hand near the car. Ctrl+C stops the car at any time.
 """
@@ -182,6 +183,67 @@ def step_delay(cfg: CarConfig, link: CarLink) -> None:
         print(f"Saved: latency_s={cfg.latency_s}  (median of {len(results)})")
 
 
+def step_video_delay(cfg: CarConfig, link: CarLink) -> None:
+    """Video delay only: the car's camera looks at the laptop screen, which switches between
+    black and white. The time until the camera picture changes = camera + WiFi + decoding."""
+    print("\nPoint the car's camera at the laptop screen (about 20-40 cm away, screen filling most")
+    print("of the picture). A window will flash black / white 6 times.")
+    input("Press ENTER to begin ...")
+    cam = CameraStream(cfg.rtsp_url)
+    win = "Video delay test"
+    cv2.namedWindow(win, cv2.WINDOW_NORMAL)
+    cv2.setWindowProperty(win, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
+    black, white = np.zeros((600, 900, 3), np.uint8), np.full((600, 900, 3), 255, np.uint8)
+
+    def level():
+        f, _, t = cam.read(timeout=1)
+        if f is None:
+            return None, t
+        h, w = f.shape[:2]
+        return float(cv2.cvtColor(f[h // 4:3 * h // 4, w // 4:3 * w // 4], cv2.COLOR_BGR2GRAY).mean()), t
+
+    results = []
+    try:
+        state = False
+        cv2.imshow(win, black)
+        cv2.waitKey(300)
+        t_end = time.time() + 1.5
+        lo = []
+        while time.time() < t_end:
+            v, _ = level()
+            if v is not None:
+                lo.append(v)
+            cv2.waitKey(1)
+        for k in range(6):
+            state = not state
+            cv2.imshow(win, white if state else black)
+            cv2.waitKey(1)
+            t0 = time.time()
+            ref = np.median(lo[-5:]) if lo else 0
+            seen = None
+            lo = []
+            while time.time() - t0 < 2.0:
+                v, tf = level()
+                cv2.waitKey(1)
+                if v is None:
+                    continue
+                lo.append(v)
+                if seen is None and abs(v - ref) > 25:
+                    seen = tf - t0
+            if seen is not None:
+                results.append(seen)
+                print(f"  flash {k + 1}: {seen * 1000:.0f} ms")
+            else:
+                print(f"  flash {k + 1}: change not seen (is the camera looking at the screen?)")
+    finally:
+        cam.close()
+        cv2.destroyWindow(win)
+    if results:
+        cfg.video_delay_s = round(float(np.median(results)), 3)
+        cfg.save()
+        print(f"Saved: video_delay_s={cfg.video_delay_s}")
+
+
 def step_circle(cfg: CarConfig, link: CarLink) -> None:
     print("\nThe car drives with full steering for 4 s (a circle). Put it in an open area of about")
     print("1 x 1 m, and mark where the car's centre passes (e.g. watch from above).")
@@ -198,7 +260,11 @@ def step_circle(cfg: CarConfig, link: CarLink) -> None:
         if extra > 60:
             print("Even high power does not move it - check the battery.")
             return
-    d = ask("Diameter of the circle in cm (car centre path):", "")
+    print("How to measure: put a small mark (coin) under the car's middle at the start. Drive the")
+    print("circle again and stop it (Ctrl+C is not needed: it stops by itself) - or simply look:")
+    print("the widest distance across the circle, from the OUTSIDE of the car on one side to the")
+    print("OUTSIDE of the car on the other side, MINUS the car's width = the diameter of the centre.")
+    d = ask("Diameter in cm (outside-to-outside minus car width):", "")
     if d:
         cfg.turn_radius_m = round(float(d) / 200.0, 3)
     cfg.turn_power = extra
@@ -305,7 +371,7 @@ def step_manual(cfg: CarConfig, link: CarLink) -> None:
 STEPS = [("Connection", step_connection), ("Directions (car lifted)", step_directions),
          ("Dead zone (car lifted)", step_dead_zone), ("Straight trim", step_trim),
          ("Start power on the floor (automatic)", step_floor_start),
-         ("Delay (automatic)", step_delay), ("Turning circle", step_circle),
+         ("Delay (automatic)", step_delay), ("Video delay (camera looks at the laptop screen)", step_video_delay), ("Turning circle", step_circle),
          ("Top speed", step_speed), ("Manual drive + record", step_manual)]
 
 

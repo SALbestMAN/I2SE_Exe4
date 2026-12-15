@@ -44,6 +44,7 @@ class CarConfig:
     throttle_max: int = 0x96          # byte used for Speed 100% (raise carefully)
     throttle_reversed: bool = False   # True if a bigger byte drives BACKWARD
     latency_s: float = 0.12           # camera + WiFi + car delay (measured by car_check.py)
+    video_delay_s: float = 0.0        # camera + WiFi only (screen flash test; 0 = not measured)
     turn_radius_m: float = 0.0        # measured by car_check.py (0 = not measured yet)
     turn_power: int = 0               # extra power (above throttle_start) a full turn needs
     speed_ms_at_max: float = 0.0      # measured by car_check.py (0 = not measured yet), real m/s
@@ -169,7 +170,7 @@ class CameraStream:
                                   "rtsp_transport;udp|fflags;nobuffer|flags;low_delay|max_delay;0")
         self.source = source
         self.is_file = not source.startswith("rtsp")
-        self.cap = cv2.VideoCapture(source)
+        self.cap = cv2.VideoCapture(source, cv2.CAP_FFMPEG) if source.startswith("rtsp") else cv2.VideoCapture(source)
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         if not self.cap.isOpened():
             raise ConnectionError(f"Cannot open the video: {source}")
