@@ -53,6 +53,7 @@ class DetectorConfig:
     row_step: int = 2              # scan every N-th row
     min_run_frac: float = 0.12     # road narrower than this (x expected width) = end
     horizon: float = 0.52          # horizon row (fraction of height), set by camera tilt
+    road_width_tol: float = 2.0    # the learned road width stays within road_width_m / tol .. * tol
     road_width_m: float = 0.25     # starting guess of the road width (m); learned while driving
     road_learn_rate: float = 0.25  # how fast the remembered road colour adapts
     hold_frames: int = 10          # keep last line this long when road is lost
@@ -71,6 +72,7 @@ class DetectorConfig:
     dash_min_steep: float = 0.0   # the first dash of a line goes up the image at least this much (sin)
     enclosed_dash_w: float = 0.3   # enclosed mark narrower than this (x road width) = dash
     coloured_road: float = 18.0   # road chroma above this = coloured board (pink): colour test both ways
+    dash_max_elong: float = 99.0   # longer and thinner than this = piece of a solid line (6.5 on the boards)
     dash_min_gap: float = 0.25     # dashes have a gap of at least this (x dash length)
 
 
@@ -154,7 +156,8 @@ class LaneDetector:
         ok = (ys > self.y_h + 5) & (gy > 0)
         if ok.sum() < 6:
             return
-        k = float(np.clip(np.median(widths[ok] / gy[ok]), 0.5 * self.cfg.road_width_m, 2.0 * self.cfg.road_width_m))
+        tol = self.cfg.road_width_tol
+        k = float(np.clip(np.median(widths[ok] / gy[ok]), self.cfg.road_width_m / tol, self.cfg.road_width_m * tol))
         self.k = 0.92 * self.k + 0.08 * k
 
     # ------------------------------------------------------------------
@@ -169,7 +172,8 @@ class LaneDetector:
         if ok.sum() < 5:
             return path
         gy = self.g(fy[ok])
-        k = float(np.median(fw[ok] / np.maximum(gy, 1e-6)))
+        tol = self.cfg.road_width_tol
+        k = float(np.clip(np.median(fw[ok] / np.maximum(gy, 1e-6)), self.cfg.road_width_m / tol, self.cfg.road_width_m * tol))
         ys = np.array([r_[0] for r_ in rows])
         mids = np.full(len(rows), np.nan)
         for i, ((y, l, r, tl, tr), (mid, _)) in enumerate(zip(rows, path)):
@@ -266,8 +270,8 @@ class LaneDetector:
             ev, evec = np.linalg.eigh(cov)
             ev = np.maximum(ev, 1e-3)
             elong = float(np.sqrt(ev[1] / ev[0]))
-            if elong < cfg.dash_min_elong:
-                continue
+            if elong < cfg.dash_min_elong or elong > cfg.dash_max_elong:
+                continue                                     # a blob, or a long thin piece of a solid line
             u = evec[:, 1]
             if u[1] > 0:
                 u = -u                                       # point "up the image"

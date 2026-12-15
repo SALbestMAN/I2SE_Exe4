@@ -43,7 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from car_link import CarConfig, CarLink, CameraStream               # noqa: E402
 from controller import Controller, ControllerConfig                 # noqa: E402
-from lane_detection import LaneDetector                             # noqa: E402
+from lane_detection import DetectorConfig, LaneDetector             # noqa: E402
 from overlay import draw_overlay                                    # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -202,7 +202,11 @@ def main() -> None:
         # the controller works in the simulator's units (camera model 0.06 m high, road 0.22 m),
         # so a real speed is converted with the same scale as the tracks
         ccfg.max_speed_ms = cfg.speed_ms_at_max * cfg.world_scale
-    detector, controller = LaneDetector(), Controller(ccfg)
+    # The real boards: road 0.22 m in the controller's units (11.8 cm real), black lines on a
+    # board of the same colour inside and outside the track -> trust the known road width, and
+    # never take a long thin piece of a solid line for a dash (checked on the first recordings).
+    dcfg = DetectorConfig(road_width_m=0.22, road_width_tol=1.2, dash_max_elong=6.5, dash_min_elong=1.4)
+    detector, controller = LaneDetector(dcfg), Controller(ccfg)
 
     # closing the terminal or killing the program must still stop the car and save the videos
     import signal
