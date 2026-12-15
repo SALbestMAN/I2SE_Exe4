@@ -52,18 +52,18 @@ class ControllerConfig:
     latency_s: float = 0.12       # s, picture age + time for a command to reach the car
     camera_forward_m: float = 0.05  # camera position ahead of the rear axle
     fps: float = 25.0
-    # --- driving style: TRAINED in the simulator (src/train.py, 12 tracks, 90-160 ms delay) ---
-    lookahead_min: float = 0.117   # m, look-ahead when slow
-    lookahead_per_ms: float = 0.082  # extra look-ahead per m/s of speed
-    lookahead_curve: float = 1.22  # shorten the look-ahead in turns: Ld / (1 + this * curvature)
-    a_lat: float = 2.973            # m/s^2, allowed sideways acceleration in turns
-    a_brake: float = 3.0          # m/s^2, how hard we assume the car can slow down
-    min_speed: float = 20.671       # % never slower than this while driving (car must keep moving)
+    # --- driving style: TRAINED in the simulator (src/train.py --boards-only: the 3 real boards) ---
+    lookahead_min: float = 0.119   # m, look-ahead when slow
+    lookahead_per_ms: float = 0.0  # extra look-ahead per m/s of speed
+    lookahead_curve: float = 1.458  # shorten the look-ahead in turns: Ld / (1 + this * curvature)
+    a_lat: float = 2.265            # m/s^2, allowed sideways acceleration in turns
+    a_brake: float = 2.763          # m/s^2, how hard we assume the car can slow down
+    min_speed: float = 21.773       # % never slower than this while driving (car must keep moving)
     max_speed: float = 100.0      # %
     lost_speed: float = 15.0      # % while using the remembered line
-    speed_up_rate: float = 10.0    # % per frame, how fast speed may increase (smooth acceleration)
-    wheel_rate: float = 17.038      # % per frame, max steering change (protects from single bad frames)
-    edge_turn_speed: float = 23.706 # % speed when the road leaves the image to the side (sharp turn)
+    speed_up_rate: float = 9.522    # % per frame, how fast speed may increase (smooth acceleration)
+    wheel_rate: float = 18.242      # % per frame, max steering change (protects from single bad frames)
+    edge_turn_speed: float = 20.631 # % speed when the road leaves the image to the side (sharp turn)
 
 
 class Controller:

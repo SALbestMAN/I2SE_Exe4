@@ -1,0 +1,4 @@
+generation,best_fitness,mean_fitness,sigma,best_so_far,lookahead_min,lookahead_per_ms,lookahead_curve,a_lat,a_brake,min_speed,max_speed,speed_up_rate,wheel_rate,edge_turn_speed
+0,-28.896,-28.896,0.15,-28.896,0.117,0.082,1.22,2.973,3.0,20.671,100.0,10.0,17.038,23.706
+1,-15.066,-22.505,0.1323,-15.066,0.08,0.0694,1.1483,3.2326,3.0,22.1636,96.077,9.825,22.9178,32.2186
+2,-14.452,-21.089,0.1249,-14.452,0.1194,0.0,1.4579,2.265,2.7629,21.7726,100.0,9.5223,18.2418,20.6307

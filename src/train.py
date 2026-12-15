@@ -6,7 +6,7 @@ how far ahead it looks, how fast it may go, how much it slows down in turns, ...
 Training searches for the numbers that give the most laps with no off-road,
 on many tracks and under realistic, varied conditions (domain randomization):
 
-  * 12 training tracks (fixed shapes + random tracks, paper and mat)
+  * 15 training tracks (fixed shapes + random tracks, paper and mat, + 3 real boards from photos)
   * every track gets its own conditions: delay 90-160 ms, noise, blur, steering trim,
     throttle dead zone, darker or brighter room
   * search method: CMA-ES (an evolution strategy): each generation tries a population of
@@ -40,6 +40,7 @@ from controller import ControllerConfig                       # noqa: E402
 import benchmark as B                                          # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 OUT = os.path.join(ROOT, "training")
 
 # parameter: (low, high)  -- the search space
@@ -77,6 +78,10 @@ TRAIN = [
     ("random", "mat", 6,           _cond(160, 3, -2.5, 15, 1.0)),
     ("random", "paper", 7,         _cond(120, 4, 0.0, 12, 0.85)),
     ("random", "mat", 8,           _cond(120, 6, 2.0, 12, 1.0)),
+    # the real track boards, made from photos (src/photo_track.py)
+    (os.path.join(ROOT, "tracks", "pink11.json"), "pink", None, _cond(120, 4, 1.5, 12, 1.0)),
+    (os.path.join(ROOT, "tracks", "pink4.json"), "pink", None,  _cond(150, 5, -1.5, 12, 0.85)),
+    (os.path.join(ROOT, "tracks", "white1.json"), "paper", None, _cond(100, 4, 2.0, 12, 1.1)),
 ]
 
 SECONDS = 30.0
@@ -171,11 +176,16 @@ def main() -> None:
     ap.add_argument("--popsize", type=int, default=10)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--sigma", type=float, default=0.2, help="starting search step (0..1 of each range)")
+    ap.add_argument("--boards-only", action="store_true", help="train only on the real boards (photo tracks)")
     args = ap.parse_args()
+    if args.boards_only:
+        TRAIN[:] = [t for t in TRAIN if str(t[0]).endswith(".json")]
+        print(f"Training on {len(TRAIN)} real boards only")
     os.makedirs(OUT, exist_ok=True)
 
     start = {n: getattr(ControllerConfig(), n) for n in NAMES}          # current hand-made values
-    es = CMAES(to_unit(start), sigma=0.2, popsize=args.popsize)
+    es = CMAES(to_unit(start), sigma=args.sigma, popsize=args.popsize)
     best = dict(fitness=-1e9, params=start)
     state_file = os.path.join(OUT, "state.json")
     if args.resume and os.path.exists(state_file):

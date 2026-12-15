@@ -100,6 +100,7 @@ class LaneDetector:
     def __init__(self, config: DetectorConfig | None = None):
         self.cfg = config or DetectorConfig()
         self.road_lab: np.ndarray | None = None
+        self.polarity: float | None = None          # > 0: dark lines on a light road
         self.prev_path: np.ndarray | None = None
         self.missed = 0
         # road width model: width(y) = k * g(y), k = road width in metres and g(y) = pixels per
@@ -524,7 +525,20 @@ class LaneDetector:
         else:
             self.road_lab += cfg.road_learn_rate * (sample - self.road_lab)
         road_lab = self.road_lab
-        road_is_bright = road_lab[0] > 120
+        # Polarity: are the painted lines darker than the road (paper, pink board) or brighter
+        # (mat)? Measured from the thin marks themselves, not from the road brightness alone,
+        # because a coloured board (pink) can be fairly dark and still have black lines.
+        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+        kk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (cfg.line_kernel, cfg.line_kernel))
+        dark = float(np.sum(np.clip(cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, kk).astype(np.int16) - 25, 0, None)))
+        bright = float(np.sum(np.clip(cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, kk).astype(np.int16) - 25, 0, None)))
+        vote = 0.0 if dark + bright < 1 else (dark - bright) / (dark + bright)
+        if road_lab[0] > 170:
+            vote = max(vote, 0.5)                  # a very bright road always has dark lines
+        elif road_lab[0] < 70:
+            vote = min(vote, -0.5)                 # a very dark road always has bright lines
+        self.polarity = vote if self.polarity is None else 0.85 * self.polarity + 0.15 * vote
+        road_is_bright = self.polarity > 0
 
         # ---- 2. "not road" mask ----
         # Brightness: only "the wrong way" counts. On a bright road only DARKER things
