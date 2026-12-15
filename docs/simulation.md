@@ -25,45 +25,45 @@ Every simulation step is one camera frame (25 FPS, 0.04 s). The car model runs 4
 per frame. The detection and control modules are exactly the ones used on recorded videos and on the
 real car.
 
-| Module | File | Purpose |
-|--------|------|---------|
-| Track | `src/sim/track.py`, `src/sim/track_library.py` | Track shape, top-down map, drivability checks |
-| Camera | `src/sim/camera.py` | Projects the top-down map into the FPV view |
-| Car | `src/sim/car.py` | Motion of the car from Wheel / Speed commands |
-| Simulator | `src/sim/simulator.py` | Loop, real-world effects, lap timing, road departures |
-| Runner | `src/run_sim.py` | Runs a race, live window, recording |
-| Editor | `src/track_editor.py` | Draw and save custom tracks |
+| Module    | File                                           | Purpose                                               |
+| --------- | ---------------------------------------------- | ----------------------------------------------------- |
+| Track     | `src/sim/track.py`, `src/sim/track_library.py` | Track shape, top-down map, drivability checks         |
+| Camera    | `src/sim/camera.py`                            | Projects the top-down map into the FPV view           |
+| Car       | `src/sim/car.py`                               | Motion of the car from Wheel / Speed commands         |
+| Simulator | `src/sim/simulator.py`                         | Loop, real-world effects, lap timing, road departures |
+| Runner    | `src/run_sim.py`                               | Runs a race, live window, recording                   |
+| Editor    | `src/track_editor.py`                          | Draw and save custom tracks                           |
 
 ## 3. What Is Modeled
 
 ### 3.1 Visual Side (what the camera sees)
 
-| Aspect | How it is modeled | Source of the values |
-|--------|-------------------|----------------------|
-| Track surface | Paper style (white, black lines) and mat style (dark, white lines) | Real tracks in the videos |
-| Class track | Top-down photo of the real mat used as the floor | Photo of the class mat, rectified |
-| Camera height | 6 cm | **Calibrated** from the real videos (Section 4) |
-| Field of view | 118 degrees, wide lens with barrel distortion | Matched to the real videos |
-| Horizon | 53.5% of the image height | Measured in the real videos |
-| Resolution / rate | 848 x 478, 25 FPS | Same as the real videos |
-| Camera look | Dark corners, colour cast, JPEG compression | Matched visually to the real videos |
-| Noise and motion blur | Optional, blur grows with speed | Matched visually to the real videos |
+| Aspect                | How it is modeled                                                  | Source of the values                            |
+| --------------------- | ------------------------------------------------------------------ | ----------------------------------------------- |
+| Track surface         | Paper style (white, black lines) and mat style (dark, white lines) | Real tracks in the videos                       |
+| Class track           | Top-down photo of the real mat used as the floor                   | Photo of the class mat, rectified               |
+| Camera height         | 6 cm                                                               | **Calibrated** from the real videos (Section 4) |
+| Field of view         | 118 degrees, wide lens with barrel distortion                      | Matched to the real videos                      |
+| Horizon               | 53.5% of the image height                                          | Measured in the real videos                     |
+| Resolution / rate     | 848 x 478, 25 FPS                                                  | Same as the real videos                         |
+| Camera look           | Dark corners, colour cast, JPEG compression                        | Matched visually to the real videos             |
+| Noise and motion blur | Optional, blur grows with speed                                    | Matched visually to the real videos             |
 
 ### 3.2 Control Side (how the car reacts)
 
-| Aspect | How it is modeled | Value | Source |
-|--------|-------------------|-------|--------|
-| Motion | Kinematic bicycle model | - | Standard for small cars at low speed |
-| Commands | Wheel 0-100%, Speed 0-100%, forward only | - | Same as the real car |
-| Steering limit | Maximum wheel angle | 30 degrees | Estimate, to be measured |
-| Steering speed | Wheels turn at a limited rate | 300 deg/s | Estimate, to be measured |
-| Wheelbase | Distance between axles | 7 cm | Estimate from the car size |
-| Top speed | Speed at 100% | 1.2 m/s | Estimate, to be measured |
-| Speed response | Speed follows the command with a delay | 0.25 s | Estimate, to be measured |
-| Command delay | Time from a frame to its command reaching the car | 0-250 ms (120 ms in `--real`) | Estimate, to be measured |
-| Throttle dead zone | Below this throttle the car does not move | 12% in `--real` | Typical for toy cars, to be measured |
-| Steering trim | The car pulls slightly to one side when "straight" | 1.5 degrees in `--real` | Typical for toy cars, to be measured |
-| Steering resolution | The UDP byte gives 128 steering steps | 128 in `--real` | Car protocol (starting-point repo) |
+| Aspect              | How it is modeled                                  | Value                         | Source                               |
+| ------------------- | -------------------------------------------------- | ----------------------------- | ------------------------------------ |
+| Motion              | Kinematic bicycle model                            | -                             | Standard for small cars at low speed |
+| Commands            | Wheel 0-100%, Speed 0-100%, forward only           | -                             | Same as the real car                 |
+| Steering limit      | Maximum wheel angle                                | 30 degrees                    | Estimate, to be measured             |
+| Steering speed      | Wheels turn at a limited rate                      | 300 deg/s                     | Estimate, to be measured             |
+| Wheelbase           | Distance between axles                             | 7 cm                          | Estimate from the car size           |
+| Top speed           | Speed at 100%                                      | 1.2 m/s                       | Estimate, to be measured             |
+| Speed response      | Speed follows the command with a delay             | 0.25 s                        | Estimate, to be measured             |
+| Command delay       | Time from a frame to its command reaching the car  | 0-250 ms (120 ms in `--real`) | Estimate, to be measured             |
+| Throttle dead zone  | Below this throttle the car does not move          | 12% in `--real`               | Typical for toy cars, to be measured |
+| Steering trim       | The car pulls slightly to one side when "straight" | 1.5 degrees in `--real`       | Typical for toy cars, to be measured |
+| Steering resolution | The UDP byte gives 128 steering steps              | 128 in `--real`               | Car protocol (starting-point repo)   |
 
 `python src/run_sim.py --real` turns on every effect above at once.
 
@@ -83,15 +83,15 @@ produces the same `k` as the real videos, the geometry of the view matches.
 
 ### 4.2 Results
 
-| Measurement | Real videos | Simulation before | Simulation after calibration |
-|-------------|:---:|:---:|:---:|
-| Road width growth `k`, paper track | 3.17 | 2.26 | **3.17** |
-| Road width growth `k`, mat track | 4.76 | 2.55 | **4.70** |
-| Frames where the road is found, paper | 98% | 100% | 100% |
-| Frames where the road is found, mat | 93% | 94% | 96% |
-| Visible road (share of the road area), paper | 98% | 95% | 98% |
-| Visible road (share of the road area), mat | 98% | 80% | 93% |
-| Processing time per frame | 4-7 ms | 4-7 ms | 4-7 ms |
+| Measurement                                  | Real videos | Simulation before | Simulation after calibration |
+| -------------------------------------------- | :---------: | :---------------: | :--------------------------: |
+| Road width growth `k`, paper track           |    3.17     |       2.26        |           **3.17**           |
+| Road width growth `k`, mat track             |    4.76     |       2.55        |           **4.70**           |
+| Frames where the road is found, paper        |     98%     |       100%        |             100%             |
+| Frames where the road is found, mat          |     93%     |        94%        |             96%              |
+| Visible road (share of the road area), paper |     98%     |        95%        |             98%              |
+| Visible road (share of the road area), mat   |     98%     |        80%        |             93%              |
+| Processing time per frame                    |   4-7 ms    |      4-7 ms       |            4-7 ms            |
 
 Real data: 2,357 frames from the five paper-track videos and 734 frames from the three mat videos.
 Simulation data: 500 frames of autonomous driving with the `--real` effects (measured with a room background
@@ -112,28 +112,28 @@ Left: real FPV frames. Right: simulator frames. Both are processed by the same d
 60-second races with the `--real` effects (120 ms delay, noise, blur, camera look, throttle dead zone,
 steering trim and steps). Two controllers are compared:
 
-* **simple** (`src/controller_simple.py`, first version): steers by the angle to a look-ahead point
+- **simple** (`src/controller_simple.py`, first version): steers by the angle to a look-ahead point
   measured in image pixels, no delay compensation.
-* **pursuit** (`src/controller.py`, default): converts the middle line to floor coordinates (metres),
+- **pursuit** (`src/controller.py`, default): converts the middle line to floor coordinates (metres),
   predicts where the car will be when the command arrives (delay compensation), pure pursuit, and a
   speed limit from both the curve and how much road the camera can see.
 
-| Track | simple: laps / departures | pursuit: laps / departures |
-|-------|:---:|:---:|
-| oval | 4 / 0 | **7.5 / 0** |
-| kidney | 5 / 0 | **8.0 / 0** |
-| chicane | 4 / 0 | **7.3 / 0** |
-| speedway | 5 / 0 | **7.9 / 0** |
-| serpentine | 2 / 0 | **3.3 / 0** |
-| grand_prix | 3 / 0 | 5.2 / 5 |
-| class_mat | 2 / 5 | 2.5 / 18 |
+| Track      | simple: laps / departures | pursuit: laps / departures |
+| ---------- | :-----------------------: | :------------------------: |
+| oval       |           4 / 0           |        **7.5 / 0**         |
+| kidney     |           5 / 0           |        **8.0 / 0**         |
+| chicane    |           4 / 0           |        **7.3 / 0**         |
+| speedway   |           5 / 0           |        **7.9 / 0**         |
+| serpentine |           2 / 0           |        **3.3 / 0**         |
+| grand_prix |           3 / 0           |          5.2 / 5           |
+| class_mat  |           2 / 5           |          2.5 / 18          |
 
 Smoothness on the kidney track (same conditions):
 
-| | simple | pursuit |
-|---|:---:|:---:|
-| Average steering change per frame | 7.2% | 1.5% |
-| Direction swings per second | 3.1 | 2.1 |
+|                                   | simple | pursuit |
+| --------------------------------- | :----: | :-----: |
+| Average steering change per frame |  7.2%  |  1.5%   |
+| Direction swings per second       |  3.1   |   2.1   |
 
 The zig-zag of the simple controller came from the delay: with the delay alone the steering change was
 8.5% per frame, while noise, blur and the car quirks alone gave about 1.4%. Delay compensation removes it.
@@ -147,13 +147,13 @@ turns is the next step.
 When the car is available, five measurements bring the simulation to the real car. Each one is a
 single value in the code.
 
-| # | Measurement | How to measure | Where to update |
-|---|-------------|----------------|-----------------|
-| 1 | Command delay | Film a phone stopwatch with the FPV camera and compare the time in the frame with the time it is received; add the time from sending a steering command to the wheels moving (filmed with a phone at high frame rate) | `EffectsConfig.delay_ms` |
-| 2 | Turning circle | Full steering lock, slow speed, measure the circle diameter on the floor | `CarConfig.max_steer_deg` (from `wheelbase / tan(angle) = radius`) |
-| 3 | Top speed | Time the car over 2 m at 100% throttle | `CarConfig.max_speed` |
-| 4 | Throttle dead zone and trim | Increase throttle in small steps until the car moves; drive "straight" and measure the drift | `CarConfig.throttle_deadzone`, `CarConfig.steer_trim_deg` |
-| 5 | Camera height and real mat size | Ruler | `CameraConfig.height_m`, `tracks/class_mat.json` |
+| #   | Measurement                     | How to measure                                                                                                                                                                                                        | Where to update                                                    |
+| --- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 1   | Command delay                   | Film a phone stopwatch with the FPV camera and compare the time in the frame with the time it is received; add the time from sending a steering command to the wheels moving (filmed with a phone at high frame rate) | `EffectsConfig.delay_ms`                                           |
+| 2   | Turning circle                  | Full steering lock, slow speed, measure the circle diameter on the floor                                                                                                                                              | `CarConfig.max_steer_deg` (from `wheelbase / tan(angle) = radius`) |
+| 3   | Top speed                       | Time the car over 2 m at 100% throttle                                                                                                                                                                                | `CarConfig.max_speed`                                              |
+| 4   | Throttle dead zone and trim     | Increase throttle in small steps until the car moves; drive "straight" and measure the drift                                                                                                                          | `CarConfig.throttle_deadzone`, `CarConfig.steer_trim_deg`          |
+| 5   | Camera height and real mat size | Ruler                                                                                                                                                                                                                 | `CameraConfig.height_m`, `tracks/class_mat.json`                   |
 
 After updating, the check in Section 4 is repeated (the `k` values must still match), and the controller
 is re-tuned in the simulation before the real races.
