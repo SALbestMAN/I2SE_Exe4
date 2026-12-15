@@ -69,11 +69,7 @@ def save_labels(data: dict) -> None:
 
 # ----------------------------------------------------------------------------
 def extract(video_dir: str, per_video: int, skip_start: float) -> None:
-    videos = sorted(
-        p
-        for p in glob.glob(os.path.join(video_dir, "*"))
-        if p.lower().endswith(VIDEO_EXT)
-    )
+    videos = sorted(p for p in glob.glob(os.path.join(video_dir, "*")) if p.lower().endswith(VIDEO_EXT))
     if not videos:
         raise SystemExit(f"No videos found in {video_dir}")
     os.makedirs(FRAMES_DIR, exist_ok=True)
@@ -97,28 +93,23 @@ def extract(video_dir: str, per_video: int, skip_start: float) -> None:
             if img in known:
                 continue
             cv2.imwrite(img, frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
-            data["frames"].append(
-                {"image": img, "video": path, "frame": int(i), "points": None}
-            )
+            data["frames"].append({"image": img, "video": path, "frame": int(i), "points": None})
             added += 1
         cap.release()
         print(f"{name}: {per_video} frames")
     save_labels(data)
-    print(
-        f"Added {added} frames -> {LABELS_FILE}. Now run:  python src/label_frames.py label"
-    )
+    print(f"Added {added} frames -> {LABELS_FILE}. Now run:  python src/label_frames.py label")
 
 
 # ----------------------------------------------------------------------------
 def prelabel(n_points: int = 6) -> None:
     """Run the detector on every frame that is not labeled yet and store its line as a suggestion."""
     from lane_detection import LaneDetector
-
     data = load_labels()
     todo = [f for f in data["frames"] if f["points"] is None]
     for k, fr in enumerate(todo):
         cap = cv2.VideoCapture(fr["video"])
-        start = max(0, fr["frame"] - 15)  # let the detector "drive" up to the frame
+        start = max(0, fr["frame"] - 15)                 # let the detector "drive" up to the frame
         cap.set(cv2.CAP_PROP_POS_FRAMES, start)
         det, res, frame = LaneDetector(), None, None
         for _ in range(start, fr["frame"] + 1):
@@ -132,16 +123,12 @@ def prelabel(n_points: int = 6) -> None:
             W, _ = res.work_size
             p = res.path * (frame.shape[1] / W)
             idx = np.linspace(0, len(p) - 1, n_points).astype(int)
-            fr["suggest"] = [
-                [round(float(x), 1), round(float(y), 1)] for x, y in p[idx]
-            ]
+            fr["suggest"] = [[round(float(x), 1), round(float(y), 1)] for x, y in p[idx]]
         if (k + 1) % 20 == 0:
             print(f"{k + 1}/{len(todo)}")
     save_labels(data)
-    print(
-        f"Suggestions for {sum(f.get('suggest') is not None for f in todo)}/{len(todo)} frames. "
-        "Now run:  python src/label_frames.py label"
-    )
+    print(f"Suggestions for {sum(f.get('suggest') is not None for f in todo)}/{len(todo)} frames. "
+          "Now run:  python src/label_frames.py label")
 
 
 # ----------------------------------------------------------------------------
@@ -152,10 +139,10 @@ def insert_point(pts: list, p: list) -> None:
         pts.append(p)
         return
     d = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
-    best_i, best_cost = len(pts), d(pts[-1], p)  # after the last point
-    if d(p, pts[0]) < best_cost:  # before the first point
+    best_i, best_cost = len(pts), d(pts[-1], p)            # after the last point
+    if d(p, pts[0]) < best_cost:                             # before the first point
         best_i, best_cost = 0, d(p, pts[0])
-    for i in range(len(pts) - 1):  # between two points
+    for i in range(len(pts) - 1):                            # between two points
         cost = d(pts[i], p) + d(p, pts[i + 1]) - d(pts[i], pts[i + 1])
         if cost < best_cost:
             best_i, best_cost = i + 1, cost
@@ -167,9 +154,7 @@ def label() -> None:
     data = load_labels()
     frames = data["frames"]
     if not frames:
-        raise SystemExit(
-            "No frames yet. Run:  python src/label_frames.py extract videos/"
-        )
+        raise SystemExit("No frames yet. Run:  python src/label_frames.py extract videos/")
     # start at the first frame that is not labeled yet
     i = next((k for k, f in enumerate(frames) if f["points"] is None), len(frames) - 1)
     clicks: list = []
@@ -190,7 +175,7 @@ def label() -> None:
         if event == cv2.EVENT_LBUTTONDOWN:
             k = nearest(x, y)
             if k is not None:
-                state["drag"] = k  # grab an existing point
+                state["drag"] = k                     # grab an existing point
             else:
                 insert_point(clicks, [round(x / sc, 1), round(y / sc, 1)])
                 state["edited"] = True
@@ -225,48 +210,28 @@ def label() -> None:
         sc = state["scale"]
         pts = [(int(x * sc), int(y * sc)) for x, y in clicks]
         suggestion = state["from_suggest"] and not state["edited"]
-        line_col = (
-            (255, 255, 0) if suggestion else (0, 255, 255)
-        )  # cyan = suggestion, yellow = yours
+        line_col = (255, 255, 0) if suggestion else (0, 255, 255)   # cyan = suggestion, yellow = yours
         if len(pts) > 1:
-            cv2.polylines(
-                vis, [np.array(pts, np.int32)], False, line_col, 2, cv2.LINE_AA
-            )
+            cv2.polylines(vis, [np.array(pts, np.int32)], False, line_col, 2, cv2.LINE_AA)
         for p in pts:
             cv2.circle(vis, p, 6, (0, 0, 255), -1, cv2.LINE_AA)
         done = sum(f["points"] is not None for f in frames)
-        status = (
-            "no road"
-            if frames[i]["points"] == []
-            else ("SUGGESTION - check it" if suggestion else "")
-        )
+        status = "no road" if frames[i]["points"] == [] else ("SUGGESTION - check it" if suggestion else "")
         txt = f"{i + 1}/{len(frames)}   labeled {done}   {os.path.basename(frames[i]['image'])}   {status}"
         cv2.rectangle(vis, (0, 0), (vis.shape[1], 28), (0, 0, 0), -1)
-        cv2.putText(
-            vis,
-            txt,
-            (8, 20),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.55,
-            (255, 255, 255),
-            1,
-            cv2.LINE_AA,
-        )
+        cv2.putText(vis, txt, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
         cv2.imshow(win, vis)
 
         key = cv2.waitKey(30) & 0xFF
         if 65 <= key <= 90:
             key += 32
-        if key in (13, 10, 32):  # ENTER / SPACE: save and next
+        if key in (13, 10, 32):                       # ENTER / SPACE: save and next
             if len(clicks) == 1:
-                continue  # one point is not a line
+                continue                              # one point is not a line
             if clicks:
                 frames[i]["points"] = [list(p) for p in clicks]
-                frames[i]["source"] = (
-                    "suggestion accepted"
-                    if (state["from_suggest"] and not state["edited"])
+                frames[i]["source"] = "suggestion accepted" if (state["from_suggest"] and not state["edited"]) \
                     else ("suggestion edited" if state["from_suggest"] else "hand")
-                )
             save_labels(data)
             if i < len(frames) - 1:
                 i += 1
@@ -279,7 +244,7 @@ def label() -> None:
         elif key == ord("c"):
             clicks.clear()
             state["edited"] = True
-        elif key == ord("n"):  # no road visible
+        elif key == ord("n"):                         # no road visible
             frames[i]["points"] = []
             frames[i]["source"] = "hand"
             save_labels(data)
@@ -303,12 +268,8 @@ def main() -> None:
     e = sub.add_parser("extract", help="pick frames from the videos")
     e.add_argument("video_dir")
     e.add_argument("--per-video", type=int, default=20)
-    e.add_argument(
-        "--skip-start", type=float, default=0.05, help="skip this fraction at the start"
-    )
-    sub.add_parser(
-        "prelabel", help="let the detector suggest a line on every unlabeled frame"
-    )
+    e.add_argument("--skip-start", type=float, default=0.05, help="skip this fraction at the start")
+    sub.add_parser("prelabel", help="let the detector suggest a line on every unlabeled frame")
     sub.add_parser("label", help="label / check the frames")
     args = ap.parse_args()
     if args.cmd == "extract":

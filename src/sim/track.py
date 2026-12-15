@@ -7,6 +7,7 @@ Where tracks come from (built-in, JSON files, random, the editor): see track_lib
 Two styles, like the real tracks we have:
   "paper"  white paper, solid black side lines, dashed black middle line
   "mat"    dark asphalt, white side lines, dashed white middle line, green around
+  "pink"   pink board, solid black side lines, dashed black middle line
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from . import track_library
 class TrackConfig:
     name: str = "kidney"        # built-in name, "random", or path / name of a JSON file in tracks/
     seed: int | None = None     # for "random"
-    style: str = "paper"        # "paper" | "mat"
+    style: str = "paper"        # "paper" | "mat" | "pink"
     road_width: float = 0.22    # m, between the centres of the two side lines
     line_width: float = 0.009   # m
     dash_length: float = 0.03   # m
@@ -155,10 +156,11 @@ class Track:
         lw = max(1, int(round(cfg.line_width / cfg.mpp)))
         half = cfg.road_width / 2
 
-        if cfg.style == "paper":
+        if cfg.style in ("paper", "pink"):
             img = np.full((H, W, 3), (70, 95, 125), np.uint8)             # wooden floor
             m = int(0.15 / cfg.mpp)
-            cv2.rectangle(img, (m, m), (W - m, H - m), (236, 238, 240), -1)  # paper sheet
+            sheet = (236, 238, 240) if cfg.style == "paper" else (178, 142, 228)   # white / pink board
+            cv2.rectangle(img, (m, m), (W - m, H - m), sheet, -1)
             line = (25, 25, 25)
         else:
             img = np.full((H, W, 3), (95, 110, 120), np.uint8)

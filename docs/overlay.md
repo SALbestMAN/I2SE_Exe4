@@ -27,10 +27,10 @@ Any video size works (tested with 848 x 478 and 1920 x 1080). The input can also
 
 For an input `videos/7.mp4`, the folder `recordings/7/` contains:
 
-| File           | Content                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| `original.mp4` | The input video, same frame rate                                     |
-| `overlay.mp4`  | The video with the overlay                                           |
+| File | Content |
+|------|---------|
+| `original.mp4` | The input video, same frame rate |
+| `overlay.mp4` | The video with the overlay |
 | `commands.csv` | One row per frame of the original video: `time, frame, wheel, speed` |
 
 Example of `commands.csv`:
@@ -45,13 +45,13 @@ time,frame,wheel,speed
 
 ![Overlay examples](images/overlay_examples.png)
 
-| Element                  | Meaning                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------- |
-| Yellow line              | Detected lane center (middle of the road)                                    |
-| Cyan circle              | Look-ahead point the steering aims at                                        |
-| Green arrow              | Steering direction (straight up = 50%)                                       |
-| `Wheel: xx%`             | Steering command: 0% = full left, 50% = straight, 100% = full right          |
-| `Speed: xx%`             | Throttle command: 0% = stop, 100% = full speed                               |
+| Element | Meaning |
+|---------|---------|
+| Yellow line | Detected lane center (middle of the road) |
+| Cyan circle | Look-ahead point the steering aims at |
+| Green arrow | Steering direction (straight up = 50%) |
+| `Wheel: xx%` | Steering command: 0% = full left, 50% = straight, 100% = full right |
+| `Speed: xx%` | Throttle command: 0% = stop, 100% = full speed |
 | `(memory)` / `LINE LOST` | The road was not found in this frame; the last line is used or the car stops |
 
 ## 5. How It Works
@@ -69,10 +69,10 @@ time,frame,wheel,speed
 
 ## 6. Performance
 
-| Video                  | Frames | Processing per frame |
-| ---------------------- | -----: | -------------------: |
-| Paper track, 848 x 478 |    899 |               4.0 ms |
-| Mat track, 1920 x 1080 |    893 |               5.0 ms |
+| Video | Frames | Processing per frame |
+|-------|-------:|---------------------:|
+| Paper track, 848 x 478 | 899 | 4.0 ms |
+| Mat track, 1920 x 1080 | 893 | 5.0 ms |
 
 The camera delivers a frame every 40 ms (25 FPS), so the overlay runs in real time with a large margin.
 

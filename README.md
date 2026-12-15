@@ -52,19 +52,19 @@ Given a live FPV video feed from the car, design a real-time control loop that:
 
 ## Command Definitions
 
-| Command | Range     | Meaning                                           |
-| ------- | --------- | ------------------------------------------------- |
-| Wheel   | 0% - 100% | 0% = full left, 50% = straight, 100% = full right |
-| Speed   | 0% - 100% | 0% = stop, 100% = full forward speed (no reverse) |
+| Command | Range | Meaning |
+|---------|-------|---------|
+| Wheel | 0% - 100% | 0% = full left, 50% = straight, 100% = full right |
+| Speed | 0% - 100% | 0% = stop, 100% = full forward speed (no reverse) |
 
 ## Track Specifications
 
 The system supports two track types with the same code:
 
-| Track       | Road Surface         | Side Lines                  | Middle Line  |
-| ----------- | -------------------- | --------------------------- | ------------ |
-| Paper track | White                | Solid black                 | Dashed black |
-| Mat track   | Dark (asphalt print) | White, with colored borders | Dashed white |
+| Track | Road Surface | Side Lines | Middle Line |
+|-------|--------------|------------|-------------|
+| Paper track | White | Solid black | Dashed black |
+| Mat track | Dark (asphalt print) | White, with colored borders | Dashed white |
 
 The car may use the full width of the road. The only constraint is not crossing the outer side lines.
 
@@ -72,13 +72,13 @@ The car may use the full width of the road. The only constraint is not crossing 
 
 Based on the course starting point: https://github.com/naomital/my-car-control
 
-| Item            | Value                                                                                   |
-| --------------- | --------------------------------------------------------------------------------------- |
-| Video stream    | RTSP, `rtsp://172.16.11.1/live/ch00_1`, about 25 FPS                                    |
-| Control channel | UDP, `172.16.11.1:23458`                                                                |
-| Packet format   | 16 bytes: byte 9 = steering, byte 10 = throttle, byte 14 = checksum (XOR of bytes 9-11) |
-| Neutral values  | `0x80` = straight steering / stopped throttle                                           |
-| Send rate       | About 20 packets per second (the car stops if no packet is received)                    |
+| Item | Value |
+|------|-------|
+| Video stream | RTSP, `rtsp://172.16.11.1/live/ch00_1`, about 25 FPS |
+| Control channel | UDP, `172.16.11.1:23458` |
+| Packet format | 16 bytes: byte 9 = steering, byte 10 = throttle, byte 14 = checksum (XOR of bytes 9-11) |
+| Neutral values | `0x80` = straight steering / stopped throttle |
+| Send rate | About 20 packets per second (the car stops if no packet is received) |
 
 ## System Architecture
 
@@ -143,28 +143,12 @@ road width, no overlapping road parts, inside the floor area). Press `S` to save
 Tracks can also be written by hand as JSON, in one of two formats:
 
 ```json
-{
-  "points": [
-    [1.0, 0.6],
-    [3.0, 0.6],
-    [3.6, 1.5],
-    [3.0, 2.4],
-    [1.0, 2.4],
-    [0.4, 1.5]
-  ]
-}
+{"points": [[1.0, 0.6], [3.0, 0.6], [3.6, 1.5], [3.0, 2.4], [1.0, 2.4], [0.4, 1.5]]}
 ```
 
 ```json
-{
-  "start": [0.7, 0.45, 0],
-  "drive": [
-    ["F", 2.4],
-    ["R", 90, 0.4],
-    ["F", 0.5],
-    ["L", 180, 0.35]
-  ]
-}
+{"start": [0.7, 0.45, 0],
+ "drive": [["F", 2.4], ["R", 90, 0.4], ["F", 0.5], ["L", 180, 0.35]]}
 ```
 
 `points` are positions in metres; a smooth road goes through them in order. `drive` describes the
@@ -192,15 +176,15 @@ U-turns. Improving this is the main goal of the training stage.
 
 Current results (60 s race, `--real` effects, default controller):
 
-| Track      | Laps | Road departures |
-| ---------- | :--: | :-------------: |
-| oval       | 7.5  |        0        |
-| kidney     | 8.0  |        0        |
-| chicane    | 7.3  |        0        |
-| speedway   | 7.9  |        0        |
-| serpentine | 3.3  |        0        |
-| grand_prix | 5.2  |        5        |
-| class_mat  | 2.5  |       18        |
+| Track | Laps | Road departures |
+|-------|:---:|:---:|
+| oval | 7.5 | 0 |
+| kidney | 8.0 | 0 |
+| chicane | 7.3 | 0 |
+| speedway | 7.9 | 0 |
+| serpentine | 3.3 | 0 |
+| grand_prix | 5.2 | 5 |
+| class_mat | 2.5 | 18 |
 
 Known weakness: very tight turns (the hairpins of `grand_prix` and the U-turns of the class track).
 This is the next step.
@@ -221,9 +205,13 @@ in `docs/simulation.md`.
 │   ├── overlay.md          Middle line and Wheel/Speed overlay on real video
 │   ├── real_benchmark.md   Lane detection measured on hand-labeled real frames
 │   ├── training.md         Training mechanism and simulator benchmark
+│   ├── real_car.md         Real car: connection, measurements, safety, race output
 │   ├── testing.md          Testing strategy (planned)
 │   └── results.md          Final results and conclusions (planned)
 ├── src/
+│   ├── run_car.py          Race with the real car (phone page, safety stops, recording)
+│   ├── car_check.py        First-day connection check and car measurements
+│   ├── car_link.py         Camera stream in, UDP commands out (heartbeat, watchdog)
 │   ├── lane_detection.py   Road and middle-line detection
 │   ├── geometry.py         Camera geometry: image point -> floor point (metres)
 │   ├── controller.py       Wheel and Speed controller (pursuit, delay compensation, trained values)
@@ -250,6 +238,7 @@ in `docs/simulation.md`.
 ├── training/               Training results (learned parameters, logs)
 ├── videos/                 Race videos (not tracked by git, too large)
 ├── recordings/             Generated outputs (not tracked by git)
+├── car.json                The car's measured values (created by run.py check)
 ├── requirements.txt
 └── README.md
 ```
@@ -278,17 +267,19 @@ On Windows, use `python` instead of `python3`.
 
 The menu offers the same actions as these direct commands:
 
-| Command                             | What it does                                             |
-| ----------------------------------- | -------------------------------------------------------- |
-| `python3 run.py sim`                | Self-driving car in the simulator (realistic settings)   |
-| `python3 run.py sim class_mat mat`  | Same, on a chosen track and track style                  |
-| `python3 run.py video videos/7.mp4` | Middle line and Wheel/Speed overlay on a recorded video  |
-| `python3 run.py drive`              | Drive the simulator car yourself with the keyboard       |
-| `python3 run.py benchmark`          | Score the driver on the held-out simulator tracks        |
-| `python3 run.py eval`               | Score the lane detection on the hand-labeled real frames |
+| Command | What it does |
+|---|---|
+| `python3 run.py car` | **Race with the real car**: phone page with START / STOP, recording |
+| `python3 run.py check` | First day with the car: connection check and measurements |
+| `python3 run.py sim` | Self-driving car in the simulator (realistic settings) |
+| `python3 run.py sim class_mat mat` | Same, on a chosen track and track style |
+| `python3 run.py video videos/7.mp4` | Middle line and Wheel/Speed overlay on a recorded video |
+| `python3 run.py drive` | Drive the simulator car yourself with the keyboard |
+| `python3 run.py benchmark` | Score the driver on the held-out simulator tracks |
+| `python3 run.py eval` | Score the lane detection on the hand-labeled real frames |
 
 Tracks: `kidney`, `oval`, `chicane`, `serpentine`, `grand_prix`, `class_mat`, `random`,
-or any track saved in `tracks/`. Styles: `paper` (white with black lines), `mat` (dark with white lines).
+or any track saved in `tracks/`. Styles: `paper` (white with black lines), `mat` (dark with white lines), `pink` (pink board, black lines).
 
 The scripts in `src/` can still be run directly with more options (`--help` on each one).
 

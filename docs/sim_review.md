@@ -13,17 +13,17 @@ option we chose and why.
 The simulation is only useful if what works there also works on the real car.
 We evaluated each simulator against the following criteria:
 
-| #   | Criterion                                                                                     | Why it matters                                                                                  |
-| --- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| C1  | **Visual similarity** to our tracks (white paper with black lines, dark mat with white lines) | Our detection code is tuned on these images. A different look means the test is not meaningful. |
-| C2  | **Camera similarity**: very low mounting height, wide angle, about 25 FPS                     | The low camera is the main difficulty of this project and must be reproduced.                   |
-| C3  | **Vehicle similarity**: small car with front-wheel steering and throttle only                 | Same command space as the real car (Wheel, Speed).                                              |
-| C4  | **Custom tracks**                                                                             | The track in class may change. We need to build our own layouts.                                |
-| C5  | **Ease of setup** (KISS)                                                                      | Any student must be able to install and run it.                                                 |
-| C6  | **Hardware requirements**                                                                     | Must run on a regular student laptop, without a strong GPU.                                     |
-| C7  | **Python integration**                                                                        | Our code is in Python. The simulator must send frames and receive commands easily.              |
-| C8  | **Speed and control**                                                                         | Must run faster than real time for automatic tuning, and allow adding artificial delay.         |
-| C9  | **Project status**                                                                            | Still maintained or at least stable and usable.                                                 |
+| # | Criterion | Why it matters |
+|---|-----------|----------------|
+| C1 | **Visual similarity** to our tracks (white paper with black lines, dark mat with white lines) | Our detection code is tuned on these images. A different look means the test is not meaningful. |
+| C2 | **Camera similarity**: very low mounting height, wide angle, about 25 FPS | The low camera is the main difficulty of this project and must be reproduced. |
+| C3 | **Vehicle similarity**: small car with front-wheel steering and throttle only | Same command space as the real car (Wheel, Speed). |
+| C4 | **Custom tracks** | The track in class may change. We need to build our own layouts. |
+| C5 | **Ease of setup** (KISS) | Any student must be able to install and run it. |
+| C6 | **Hardware requirements** | Must run on a regular student laptop, without a strong GPU. |
+| C7 | **Python integration** | Our code is in Python. The simulator must send frames and receive commands easily. |
+| C8 | **Speed and control** | Must run faster than real time for automatic tuning, and allow adding artificial delay. |
+| C9 | **Project status** | Still maintained or at least stable and usable. |
 
 ## 3. Reviewed Simulators
 
@@ -110,18 +110,18 @@ A simulator written by us in Python with OpenCV and NumPy:
 
 Score: 3 = good, 2 = partial, 1 = poor.
 
-| Criterion                | Donkey Car | CARLA | Duckietown | DeepRacer | AirSim | Udacity | **Custom** |
-| ------------------------ | :--------: | :---: | :--------: | :-------: | :----: | :-----: | :--------: |
-| C1 Visual similarity     |     1      |   1   |     2      |     1     |   1    |    1    |   **3**    |
-| C2 Camera similarity     |     2      |   2   |     2      |     2     |   2    |    1    |   **3**    |
-| C3 Vehicle similarity    |     3      |   2   |     1      |     3     |   2    |    2    |   **3**    |
-| C4 Custom tracks         |     2      |   2   |     2      |     1     |   1    |    1    |   **3**    |
-| C5 Ease of setup         |     2      |   1   |     2      |     2     |   1    |    2    |   **3**    |
-| C6 Hardware requirements |     2      |   1   |     3      |     3     |   1    |    2    |   **3**    |
-| C7 Python integration    |     3      |   3   |     3      |     1     |   3    |    2    |   **3**    |
-| C8 Speed and control     |     2      |   2   |     3      |     1     |   2    |    1    |   **3**    |
-| C9 Project status        |     2      |   3   |     1      |     2     |   1    |    1    |   **3**    |
-| **Total (out of 27)**    |     19     |  17   |     19     |    16     |   14   |   13    |   **27**   |
+| Criterion | Donkey Car | CARLA | Duckietown | DeepRacer | AirSim | Udacity | **Custom** |
+|-----------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| C1 Visual similarity | 1 | 1 | 2 | 1 | 1 | 1 | **3** |
+| C2 Camera similarity | 2 | 2 | 2 | 2 | 2 | 1 | **3** |
+| C3 Vehicle similarity | 3 | 2 | 1 | 3 | 2 | 2 | **3** |
+| C4 Custom tracks | 2 | 2 | 2 | 1 | 1 | 1 | **3** |
+| C5 Ease of setup | 2 | 1 | 2 | 2 | 1 | 2 | **3** |
+| C6 Hardware requirements | 2 | 1 | 3 | 3 | 1 | 2 | **3** |
+| C7 Python integration | 3 | 3 | 3 | 1 | 3 | 2 | **3** |
+| C8 Speed and control | 2 | 2 | 3 | 1 | 2 | 1 | **3** |
+| C9 Project status | 2 | 3 | 1 | 2 | 1 | 1 | **3** |
+| **Total (out of 27)** | 19 | 17 | 19 | 16 | 14 | 13 | **27** |
 
 The scores for the custom simulator assume it is built as planned. Its main risk, the simplified
 physics, is handled in Section 5.

@@ -22,12 +22,12 @@ Every camera frame (25 times per second) the loop runs the same four steps:
           +------------------------- next frame <--------------------------+
 ```
 
-| Step        | Module                                             | Input        | Output                                                                                   |
-| ----------- | -------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------- |
-| 1. Sense    | Video source (simulator / video file / car stream) | -            | Image (BGR)                                                                              |
-| 2. Perceive | `LaneDetector` (`src/lane_detection.py`)           | Image        | `LaneResult`: middle line points, drivable area, confidence (`road` / `memory` / `none`) |
-| 3. Decide   | `Controller` (`src/controller.py`)                 | `LaneResult` | Wheel % (0-100), Speed % (0-100)                                                         |
-| 4. Act      | Simulator / car interface                          | Wheel, Speed | The car moves                                                                            |
+| Step | Module | Input | Output |
+|------|--------|-------|--------|
+| 1. Sense | Video source (simulator / video file / car stream) | - | Image (BGR) |
+| 2. Perceive | `LaneDetector` (`src/lane_detection.py`) | Image | `LaneResult`: middle line points, drivable area, confidence (`road` / `memory` / `none`) |
+| 3. Decide | `Controller` (`src/controller.py`) | `LaneResult` | Wheel % (0-100), Speed % (0-100) |
+| 4. Act | Simulator / car interface | Wheel, Speed | The car moves |
 
 On every frame the loop also draws the overlay (`src/overlay.py`) and writes one line to the CSV log.
 
@@ -36,12 +36,12 @@ On every frame the loop also draws the overlay (`src/overlay.py`) and writes one
 The four steps only talk through these small interfaces, so each part can be replaced without touching
 the others.
 
-| Part               | Options                                          | Selected with                              |
-| ------------------ | ------------------------------------------------ | ------------------------------------------ |
-| Video source       | Simulator, recorded video, real car (RTSP)       | `run_sim.py` / `run_video.py` / car runner |
-| Track (simulation) | Built-in, random, JSON file, photo of a real mat | `--track`                                  |
-| Controller         | `pursuit` (default), `simple` (first version)    | `--controller`                             |
-| Real-world effects | Delay, noise, blur, camera look, car quirks      | `--delay`, `--noise`, `--blur`, `--real`   |
+| Part | Options | Selected with |
+|------|---------|---------------|
+| Video source | Simulator, recorded video, real car (RTSP) | `run_sim.py` / `run_video.py` / car runner |
+| Track (simulation) | Built-in, random, JSON file, photo of a real mat | `--track` |
+| Controller | `pursuit` (default), `simple` (first version) | `--controller` |
+| Real-world effects | Delay, noise, blur, camera look, car quirks | `--delay`, `--noise`, `--blur`, `--real` |
 
 ```python
 frame = sim.reset()
@@ -92,11 +92,11 @@ terms. It has no delay compensation.
 
 ## 6. Timing
 
-| Item                           | Value                                      |
-| ------------------------------ | ------------------------------------------ |
-| Camera frame rate              | 25 FPS (one frame every 40 ms)             |
-| Perception + control per frame | 4-7 ms (measured, Python + OpenCV)         |
-| Simulated command delay        | 0-200 ms (`--delay`), 120 ms with `--real` |
+| Item | Value |
+|------|-------|
+| Camera frame rate | 25 FPS (one frame every 40 ms) |
+| Perception + control per frame | 4-7 ms (measured, Python + OpenCV) |
+| Simulated command delay | 0-200 ms (`--delay`), 120 ms with `--real` |
 
 Processing takes about a tenth of the time between frames, so the loop always keeps up with the camera.
 
@@ -105,15 +105,15 @@ Processing takes about a tenth of the time between frames, so the loop always ke
 60-second races in the simulation with `--real` effects (120 ms delay, noise, blur, camera look,
 toy-car quirks):
 
-| Track      | simple: laps / road departures | pursuit: laps / road departures |
-| ---------- | :----------------------------: | :-----------------------------: |
-| oval       |             4 / 0              |           **7.5 / 0**           |
-| kidney     |             5 / 0              |           **8.0 / 0**           |
-| chicane    |             4 / 0              |           **7.3 / 0**           |
-| speedway   |             5 / 0              |           **7.9 / 0**           |
-| serpentine |             2 / 0              |           **3.3 / 0**           |
-| grand_prix |             3 / 0              |             5.2 / 5             |
-| class_mat  |             2 / 5              |            2.5 / 18             |
+| Track | simple: laps / road departures | pursuit: laps / road departures |
+|-------|:---:|:---:|
+| oval | 4 / 0 | **7.5 / 0** |
+| kidney | 5 / 0 | **8.0 / 0** |
+| chicane | 4 / 0 | **7.3 / 0** |
+| speedway | 5 / 0 | **7.9 / 0** |
+| serpentine | 2 / 0 | **3.3 / 0** |
+| grand_prix | 3 / 0 | 5.2 / 5 |
+| class_mat | 2 / 5 | 2.5 / 18 |
 
 Smoothness (kidney track): average steering change per frame 7.2% (simple) vs 1.5% (pursuit).
 
@@ -124,13 +124,13 @@ leaves the road there. This is addressed in the training stage.
 
 With `--record`, every run saves to `recordings/sim_<track>_<style>/`:
 
-| File            | Content                                                            |
-| --------------- | ------------------------------------------------------------------ |
-| `original.mp4`  | What the simulated camera saw                                      |
-| `overlay.mp4`   | The same with the middle line, look-ahead point, and Wheel / Speed |
-| `dashboard.mp4` | Camera, top view with the car's trail, and lap information         |
-| `commands.csv`  | `time, frame, wheel, speed`, one row per frame                     |
-| `summary.txt`   | Laps, lap times, road departures, processing time                  |
+| File | Content |
+|------|---------|
+| `original.mp4` | What the simulated camera saw |
+| `overlay.mp4` | The same with the middle line, look-ahead point, and Wheel / Speed |
+| `dashboard.mp4` | Camera, top view with the car's trail, and lap information |
+| `commands.csv` | `time, frame, wheel, speed`, one row per frame |
+| `summary.txt` | Laps, lap times, road departures, processing time |
 
 ## 9. How to Run
 

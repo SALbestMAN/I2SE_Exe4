@@ -42,34 +42,34 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lane_detection import LaneDetector, DetectorConfig  # noqa: E402
-from geometry import CameraGeometry  # noqa: E402
-import eval_real as ER  # noqa: E402
-from train import CMAES  # noqa: E402
+from lane_detection import LaneDetector, DetectorConfig      # noqa: E402
+from geometry import CameraGeometry                          # noqa: E402
+import eval_real as ER                                       # noqa: E402
+from train import CMAES                                      # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABELS = os.path.join(ROOT, "labels", "labels.json")
 CACHE = os.path.join(ROOT, "labels", "cache")
 OUT = os.path.join(ROOT, "training")
 HELD_OUT = {"2026110811251900", "5", "8"}
-CONTEXT = 15  # frames before the labeled one (the detector learns the road colour)
+CONTEXT = 15                       # frames before the labeled one (the detector learns the road colour)
 CAP_CM = 10.0
 
 SPACE = {
-    "color_threshold": (20.0, 90.0),
-    "line_threshold": (15.0, 50.0),
-    "min_run_frac": (0.05, 0.30),
-    "dash_contrast": (15.0, 60.0),
-    "dash_min_elong": (1.0, 3.0),
-    "dash_angle": (12.0, 40.0),
-    "dash_max_gap": (2.0, 7.0),
+    "color_threshold":  (20.0, 90.0),
+    "line_threshold":   (15.0, 50.0),
+    "min_run_frac":     (0.05, 0.30),
+    "dash_contrast":    (15.0, 60.0),
+    "dash_min_elong":   (1.0, 3.0),
+    "dash_angle":       (12.0, 40.0),
+    "dash_max_gap":     (2.0, 7.0),
     "dash_ring_chroma": (12.0, 45.0),
-    "side_dL": (20.0, 80.0),
-    "side_dC": (4.0, 40.0),
-    "edge_weight": (0.0, 1.0),
-    "dash_max_len": (0.3, 1.0),
-    "dash_min_gap": (0.05, 0.6),
-    "enclosed_dash_w": (0.15, 0.5),
+    "side_dL":          (20.0, 80.0),
+    "side_dC":          (4.0, 40.0),
+    "edge_weight":      (0.0, 1.0),
+    "dash_max_len":     (0.3, 1.0),
+    "dash_min_gap":     (0.05, 0.6),
+    "enclosed_dash_w":  (0.15, 0.5),
 }
 NAMES = list(SPACE)
 LO = np.array([SPACE[n][0] for n in NAMES])
@@ -94,11 +94,7 @@ def build_cache(frames) -> None:
         out = os.path.join(CACHE, f"{i:03d}.npz")
         if os.path.exists(out):
             continue
-        cap = cv2.VideoCapture(
-            os.path.join(ROOT, f["video"])
-            if not os.path.isabs(f["video"])
-            else f["video"]
-        )
+        cap = cv2.VideoCapture(os.path.join(ROOT, f["video"]) if not os.path.isabs(f["video"]) else f["video"])
         start = max(0, f["frame"] - CONTEXT)
         cap.set(cv2.CAP_PROP_POS_FRAMES, start)
         imgs, shape = [], None
@@ -107,17 +103,9 @@ def build_cache(frames) -> None:
             if not ok:
                 break
             shape = im.shape[:2]
-            imgs.append(
-                cv2.resize(
-                    im,
-                    (w, int(round(shape[0] * w / shape[1]))),
-                    interpolation=cv2.INTER_AREA,
-                )
-            )
+            imgs.append(cv2.resize(im, (w, int(round(shape[0] * w / shape[1]))), interpolation=cv2.INTER_AREA))
         if not imgs:
-            raise SystemExit(
-                f"Cannot read {f['video']} frame {f['frame']} - are the videos in videos/?"
-            )
+            raise SystemExit(f"Cannot read {f['video']} frame {f['frame']} - are the videos in videos/?")
         np.savez(out, imgs=np.array(imgs), shape=np.array(shape))
         if i % 20 == 0:
             print(f"  cached {i + 1}/{len(frames)}", flush=True)
@@ -146,9 +134,7 @@ def frame_error(i: int, params: dict) -> tuple[float | None, bool]:
         return None, res.path is not None
     if res.path is None:
         return CAP_CM, False
-    c = ER.compare(
-        res, f["points"], tuple(int(v) for v in d["shape"]), CameraGeometry()
-    )
+    c = ER.compare(res, f["points"], tuple(int(v) for v in d["shape"]), CameraGeometry())
     if not c or not np.isfinite(c[1]):
         return CAP_CM, True
     return min(float(c[1]), CAP_CM), True
@@ -164,7 +150,6 @@ def video_of(f) -> str:
 
 def _sim_job(a):
     import sim_labels
-
     return sim_labels.sample_error(*a)
 
 
@@ -177,12 +162,8 @@ def sim_score(pool, params: dict, files: list[str]) -> float:
 def score(pool, params: dict, ids: list[int]) -> dict:
     res = list(pool.map(_job, [(i, params) for i in ids], chunksize=8))
     errs = np.array([e for e, _ in res if e is not None])
-    return dict(
-        mean_cm=float(errs.mean()),
-        median_cm=float(np.median(errs)),
-        good=float(np.mean(errs < 3.0)),
-        n=len(errs),
-    )
+    return dict(mean_cm=float(errs.mean()), median_cm=float(np.median(errs)),
+                good=float(np.mean(errs < 3.0)), n=len(errs))
 
 
 # ----------------------------------------------------------------------------- main
@@ -191,24 +172,17 @@ def main() -> None:
     ap.add_argument("--generations", type=int, default=20)
     ap.add_argument("--popsize", type=int, default=12)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
-    ap.add_argument(
-        "--sim",
-        action="store_true",
-        help="also score on simulator frames (sim_labels/train)",
-    )
+    ap.add_argument("--sim", action="store_true", help="also score on simulator frames (sim_labels/train)")
     args = ap.parse_args()
     sim_files = []
     if args.sim:
         folder = os.path.join(ROOT, "sim_labels", "train")
-        sim_files = sorted(
-            os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".npz")
-        )[::2]
+        sim_files = sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".npz"))[::2]
         print(f"Using {len(sim_files)} simulator frames as well")
 
     def total(pool, p):
         r = score(pool, p, tune)["mean_cm"]
         return r if not sim_files else 0.5 * r + 0.5 * sim_score(pool, p, sim_files)
-
     frames = _frames()
     print("Preparing frames (first run only) ...")
     build_cache(frames)
@@ -218,62 +192,40 @@ def main() -> None:
 
     start = {n: getattr(DetectorConfig(), n) for n in NAMES}
     es = CMAES(to_unit(start), sigma=0.15, popsize=args.popsize, seed=1)
-    with ProcessPoolExecutor(args.jobs) as pool, open(
-        os.path.join(OUT, "detection_log.csv"), "w", newline=""
-    ) as lf:
+    with ProcessPoolExecutor(args.jobs) as pool, \
+            open(os.path.join(OUT, "detection_log.csv"), "w", newline="") as lf:
         log = csv.writer(lf)
-        log.writerow(
-            ["generation", "best_mean_cm", "pop_mean_cm", "best_so_far_cm"] + NAMES
-        )
+        log.writerow(["generation", "best_mean_cm", "pop_mean_cm", "best_so_far_cm"] + NAMES)
         s0 = total(pool, start)
         best = dict(mean_cm=s0, params=start)
         print(f"start: score {s0:.2f} cm")
-        log.writerow(
-            [0, round(s0, 3), round(s0, 3), round(s0, 3)] + [start[n] for n in NAMES]
-        )
+        log.writerow([0, round(s0, 3), round(s0, 3), round(s0, 3)]
+                     + [start[n] for n in NAMES])
         for _ in range(args.generations):
             t0 = time.time()
             xs = es.ask()
             pop = [to_params(x) for x in xs]
             res = [total(pool, p) for p in pop]
-            es.tell(xs, [-r for r in res])  # CMAES maximises
+            es.tell(xs, [-r for r in res])                  # CMAES maximises
             k = int(np.argmin(res))
             if res[k] < best["mean_cm"]:
                 best = dict(mean_cm=res[k], params=pop[k])
-            log.writerow(
-                [
-                    es.gen,
-                    round(res[k], 3),
-                    round(float(np.mean(res)), 3),
-                    round(best["mean_cm"], 3),
-                ]
-                + [best["params"][n] for n in NAMES]
-            )
+            log.writerow([es.gen, round(res[k], 3), round(float(np.mean(res)), 3), round(best["mean_cm"], 3)]
+                         + [best["params"][n] for n in NAMES])
             lf.flush()
-            print(
-                f"generation {es.gen}: best {res[k]:.2f} cm  mean {np.mean(res):.2f}  "
-                f"best so far {best['mean_cm']:.2f}  ({time.time() - t0:.0f} s)",
-                flush=True,
-            )
+            print(f"generation {es.gen}: best {res[k]:.2f} cm  mean {np.mean(res):.2f}  "
+                  f"best so far {best['mean_cm']:.2f}  ({time.time() - t0:.0f} s)", flush=True)
 
         report = {}
         for name, p in (("before", start), ("after", best["params"])):
-            report[name] = {
-                "tuning": score(pool, p, tune),
-                "held_out": score(pool, p, held),
-            }
-    json.dump(
-        dict(params=best["params"], report=report),
-        open(os.path.join(OUT, "detection_params.json"), "w"),
-        indent=2,
-    )
+            report[name] = {"tuning": score(pool, p, tune), "held_out": score(pool, p, held)}
+    json.dump(dict(params=best["params"], report=report), open(os.path.join(OUT, "detection_params.json"), "w"),
+              indent=2)
     for name in ("before", "after"):
         for part in ("tuning", "held_out"):
             r = report[name][part]
-            print(
-                f"{name:6} {part:8}: mean {r['mean_cm']:.2f} cm  median {r['median_cm']:.2f} cm  "
-                f"good {r['good']:.0%}  ({r['n']} frames)"
-            )
+            print(f"{name:6} {part:8}: mean {r['mean_cm']:.2f} cm  median {r['median_cm']:.2f} cm  "
+                  f"good {r['good']:.0%}  ({r['n']} frames)")
 
 
 if __name__ == "__main__":

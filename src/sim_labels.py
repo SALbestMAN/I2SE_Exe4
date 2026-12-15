@@ -35,9 +35,9 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import benchmark as B  # noqa: E402
-from geometry import CameraGeometry  # noqa: E402
-from lane_detection import LaneDetector, DetectorConfig  # noqa: E402
+import benchmark as B                                          # noqa: E402
+from geometry import CameraGeometry                            # noqa: E402
+from lane_detection import LaneDetector, DetectorConfig        # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "sim_labels")
@@ -48,22 +48,13 @@ S_FROM, S_TO, S_STEP, CAP = 0.10, 0.60, 0.05, 0.15
 
 # training tracks for the detector = the controller's training tracks; test = held-out ones
 SETS = {
-    "train": [
-        ("oval", "paper", None),
-        ("kidney", "mat", None),
-        ("chicane", "paper", None),
-        ("serpentine", "mat", None),
-    ]
-    + [("random", st, s) for s, st in zip(range(1, 13), ["paper", "mat"] * 6)],
-    "test": [
-        ("grand_prix", "paper", None),
-        ("speedway", "mat", None),
-        (os.path.join(TRACKS_DIR, "class_mat.json"), "mat", None),
-        ("random", "paper", 101),
-        ("random", "mat", 102),
-        ("random", "paper", 103),
-        ("random", "mat", 104),
-    ],
+    "train": [("oval", "paper", None), ("kidney", "mat", None), ("chicane", "paper", None),
+              ("serpentine", "mat", None)] + [("random", st, s) for s, st in
+                                              zip(range(1, 13), ["paper", "mat"] * 6)],
+    "test": [("grand_prix", "paper", None), ("speedway", "mat", None),
+             (os.path.join(TRACKS_DIR, "class_mat.json"), "mat", None),
+             ("random", "paper", 101), ("random", "mat", 102), ("random", "paper", 103),
+             ("random", "mat", 104)],
 }
 
 
@@ -87,28 +78,20 @@ def visible(cam: CameraGeometry, fw, rt):
     """Is a floor point inside the camera picture?"""
     ok = fw > 0.04
     u = np.full(fw.shape, -1.0)
-    xd, yd = np.where(ok, rt / np.maximum(fw, 1e-3), 0), np.where(
-        ok, cam.height_m / np.maximum(fw, 1e-3), 0
-    )
+    xd, yd = np.where(ok, rt / np.maximum(fw, 1e-3), 0), np.where(ok, cam.height_m / np.maximum(fw, 1e-3), 0)
     xu, yu = xd, yd
     for _ in range(3):
-        r2 = (xu**2 + yu**2) / ((cam.width / 2 / cam.f) ** 2)
+        r2 = (xu ** 2 + yu ** 2) / ((cam.width / 2 / cam.f) ** 2)
         xu, yu = xd / (1 + cam.distortion * r2), yd / (1 + cam.distortion * r2)
     u = xu * cam.f + cam.width / 2
     v = yu * cam.f + cam.horizon * cam.height
-    return (
-        ok
-        & (u >= 0)
-        & (u < cam.width)
-        & (v < cam.height)
-        & (v > cam.horizon * cam.height + 2)
-    )
+    return ok & (u >= 0) & (u < cam.width) & (v < cam.height) & (v > cam.horizon * cam.height + 2)
 
 
 # ----------------------------------------------------------------------------- making samples
 def _make_track(job):
     (track, style, seed), per_track, set_name, k0 = job
-    rng = np.random.default_rng(hash((str(track), style, seed, set_name)) % (2**32))
+    rng = np.random.default_rng(hash((str(track), style, seed, set_name)) % (2 ** 32))
     sim = B.make_sim(track, style, seed, "real")
     sim.cfg.respawn_after_offroad = False
     n = len(sim.track.center)
@@ -134,22 +117,12 @@ def _make_track(job):
             wheel = 50 + steer / 30 * 50
             frame, _ = sim.step(wheel, speed)
             H0, W0 = frame.shape[:2]
-            frames.append(
-                cv2.resize(
-                    frame, (w, int(round(H0 * w / W0))), interpolation=cv2.INTER_AREA
-                )
-            )
+            frames.append(cv2.resize(frame, (w, int(round(H0 * w / W0))), interpolation=cv2.INTER_AREA))
         fw, rt = true_line(sim)
         name = f"{set_name}_{k0 + k:05d}"
-        np.savez_compressed(
-            os.path.join(OUT, set_name, name + ".npz"),
-            imgs=np.array(frames),
-            shape=np.array([H0, W0]),
-            fw=fw.astype(np.float32),
-            rt=rt.astype(np.float32),
-            track=str(sim.track.display_name),
-            style=style,
-        )
+        np.savez_compressed(os.path.join(OUT, set_name, name + ".npz"), imgs=np.array(frames),
+                            shape=np.array([H0, W0]), fw=fw.astype(np.float32), rt=rt.astype(np.float32),
+                            track=str(sim.track.display_name), style=style)
         out.append(name)
     return out
 
@@ -167,23 +140,14 @@ def make(set_name: str, per_track: int, jobs: int) -> None:
 def _seg_dist(p, a, b):
     """Distance from points p (N,2) to the polyline with vertices a->b segments (M,2)."""
     ab = b - a
-    t = np.clip(
-        ((p[:, None, :] - a[None]) * ab[None]).sum(-1)
-        / np.maximum((ab**2).sum(-1), 1e-12)[None],
-        0,
-        1,
-    )
+    t = np.clip(((p[:, None, :] - a[None]) * ab[None]).sum(-1) / np.maximum((ab ** 2).sum(-1), 1e-12)[None], 0, 1)
     q = a[None] + t[..., None] * ab[None]
     return np.sqrt(((p[:, None, :] - q) ** 2).sum(-1)).min(1)
 
 
-def sample_error(
-    path_name: str, params: dict | None = None, cam=CameraGeometry()
-) -> tuple[float, str]:
+def sample_error(path_name: str, params: dict | None = None, cam=CameraGeometry()) -> tuple[float, str]:
     d = np.load(path_name)
-    det = LaneDetector(
-        replace(DetectorConfig(), **params) if params else DetectorConfig()
-    )
+    det = LaneDetector(replace(DetectorConfig(), **params) if params else DetectorConfig())
     res = None
     for im in d["imgs"]:
         res = det.detect(im)
@@ -214,9 +178,7 @@ def _err(a):
 
 def evaluate(set_name: str, params: dict | None = None, jobs: int = 2, files=None):
     folder = os.path.join(OUT, set_name)
-    files = files or sorted(
-        os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".npz")
-    )
+    files = files or sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".npz"))
     with ProcessPoolExecutor(jobs) as ex:
         res = list(ex.map(_err, [(f, params) for f in files], chunksize=8))
     return res
@@ -228,15 +190,11 @@ def summary(res) -> str:
     for e, t in res:
         if np.isfinite(e):
             by.setdefault(t, []).append(e)
-    lines = [
-        f"all: {len(errs)} frames  mean {errs.mean():.2f} cm  median {np.median(errs):.2f} cm  "
-        f"good (<3 cm) {np.mean(errs < 3):.0%}"
-    ]
+    lines = [f"all: {len(errs)} frames  mean {errs.mean():.2f} cm  median {np.median(errs):.2f} cm  "
+             f"good (<3 cm) {np.mean(errs < 3):.0%}"]
     for t, v in sorted(by.items()):
         v = np.array(v)
-        lines.append(
-            f"  {t:14} {len(v):4}  mean {v.mean():5.2f} cm  good {np.mean(v < 3):.0%}"
-        )
+        lines.append(f"  {t:14} {len(v):4}  mean {v.mean():5.2f} cm  good {np.mean(v < 3):.0%}")
     return "\n".join(lines)
 
 

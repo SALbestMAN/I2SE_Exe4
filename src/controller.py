@@ -45,51 +45,35 @@ from lane_detection import LaneResult
 @dataclass
 class ControllerConfig:
     # --- the car (must match the real car) ---
-    wheelbase: float = 0.07  # m
-    max_steer_deg: float = 30.0  # wheel angle at Wheel = 0% / 100%
-    max_speed_ms: float = 1.2  # m/s at Speed = 100%
-    speed_tau: float = 0.25  # s, how fast the car reaches the commanded speed
-    latency_s: float = 0.12  # s, picture age + time for a command to reach the car
+    wheelbase: float = 0.07       # m
+    max_steer_deg: float = 30.0   # wheel angle at Wheel = 0% / 100%
+    max_speed_ms: float = 1.2     # m/s at Speed = 100%
+    speed_tau: float = 0.25       # s, how fast the car reaches the commanded speed
+    latency_s: float = 0.12       # s, picture age + time for a command to reach the car
     camera_forward_m: float = 0.05  # camera position ahead of the rear axle
     fps: float = 25.0
     # --- driving style: TRAINED in the simulator (src/train.py, 12 tracks, 90-160 ms delay) ---
-    lookahead_min: float = 0.117  # m, look-ahead when slow
+    lookahead_min: float = 0.117   # m, look-ahead when slow
     lookahead_per_ms: float = 0.082  # extra look-ahead per m/s of speed
-    lookahead_curve: float = (
-        1.22  # shorten the look-ahead in turns: Ld / (1 + this * curvature)
-    )
-    a_lat: float = 2.973  # m/s^2, allowed sideways acceleration in turns
-    a_brake: float = 3.0  # m/s^2, how hard we assume the car can slow down
-    min_speed: float = (
-        20.671  # % never slower than this while driving (car must keep moving)
-    )
-    max_speed: float = 100.0  # %
-    lost_speed: float = 15.0  # % while using the remembered line
-    speed_up_rate: float = (
-        10.0  # % per frame, how fast speed may increase (smooth acceleration)
-    )
-    wheel_rate: float = (
-        17.038  # % per frame, max steering change (protects from single bad frames)
-    )
-    edge_turn_speed: float = (
-        23.706  # % speed when the road leaves the image to the side (sharp turn)
-    )
+    lookahead_curve: float = 1.22  # shorten the look-ahead in turns: Ld / (1 + this * curvature)
+    a_lat: float = 2.973            # m/s^2, allowed sideways acceleration in turns
+    a_brake: float = 3.0          # m/s^2, how hard we assume the car can slow down
+    min_speed: float = 20.671       # % never slower than this while driving (car must keep moving)
+    max_speed: float = 100.0      # %
+    lost_speed: float = 15.0      # % while using the remembered line
+    speed_up_rate: float = 10.0    # % per frame, how fast speed may increase (smooth acceleration)
+    wheel_rate: float = 17.038      # % per frame, max steering change (protects from single bad frames)
+    edge_turn_speed: float = 23.706 # % speed when the road leaves the image to the side (sharp turn)
 
 
 class Controller:
-    def __init__(
-        self,
-        config: ControllerConfig | None = None,
-        camera: CameraGeometry | None = None,
-    ):
+    def __init__(self, config: ControllerConfig | None = None, camera: CameraGeometry | None = None):
         self.cfg = c = config or ControllerConfig()
         self.cam = camera or CameraGeometry()
         n = max(0, int(round(c.latency_s * c.fps)))
-        self.pending = collections.deque(
-            [(50.0, 0.0)] * n, maxlen=max(1, n)
-        )  # commands not yet applied
+        self.pending = collections.deque([(50.0, 0.0)] * n, maxlen=max(1, n))  # commands not yet applied
         self.n_pending = n
-        self.v_est = 0.0  # estimated real speed (m/s)
+        self.v_est = 0.0          # estimated real speed (m/s)
         self.wheel = 50.0
         self.speed = 0.0
 
@@ -126,9 +110,7 @@ class Controller:
             W, H = lane.work_size
             fwd, right = self.cam.to_ground_from(lane.path[:, 0], lane.path[:, 1], W, H)
             ok = np.isfinite(fwd) & (fwd < 2.5)
-            pts = np.stack(
-                [fwd[ok] + c.camera_forward_m, right[ok]], 1
-            )  # rear-axle frame
+            pts = np.stack([fwd[ok] + c.camera_forward_m, right[ok]], 1)   # rear-axle frame
             if len(pts) < 3:
                 target_wheel, target_speed = self.wheel, c.lost_speed
             else:
@@ -136,22 +118,17 @@ class Controller:
                 px, py, ph, pv = self._predict()
                 cs, sn = math.cos(ph), math.sin(ph)
                 rel = pts - (px, py)
-                loc = np.stack(
-                    [rel[:, 0] * cs + rel[:, 1] * sn, -rel[:, 0] * sn + rel[:, 1] * cs],
-                    1,
-                )
+                loc = np.stack([rel[:, 0] * cs + rel[:, 1] * sn, -rel[:, 0] * sn + rel[:, 1] * cs], 1)
                 # keep the line in order from the first point in front of the car
                 # (in a U-turn the line bends sideways and back - those points must stay)
                 front = np.flatnonzero(loc[:, 0] > 0.02)
-                ahead = loc[front[0] :] if len(front) else loc[-2:]
+                ahead = loc[front[0]:] if len(front) else loc[-2:]
                 if len(ahead) < 2:
                     ahead = loc[-2:]
 
                 # 2) pure pursuit on the look-ahead point
                 k_prev = getattr(self, "_k_path", 0.0)
-                Ld = (c.lookahead_min + c.lookahead_per_ms * max(pv, self.v_est)) / (
-                    1 + c.lookahead_curve * k_prev
-                )
+                Ld = (c.lookahead_min + c.lookahead_per_ms * max(pv, self.v_est)) / (1 + c.lookahead_curve * k_prev)
                 Ld = max(Ld, 0.10)
                 s = self._arc_length(ahead)
                 if s[-1] >= Ld:
@@ -184,23 +161,16 @@ class Controller:
                     info["sharp_turn"] = True
                 if lane.source == "memory":
                     target_speed = min(target_speed, c.lost_speed)
-                info.update(
-                    target=self._to_image(tx, ty, px, py, ph, W, H),
-                    lookahead=Ld,
-                    visible_m=visible,
-                    v_curve=v_curve,
-                    v_vis=v_vis,
-                )
+                info.update(target=self._to_image(tx, ty, px, py, ph, W, H), lookahead=Ld,
+                            visible_m=visible, v_curve=v_curve, v_vis=v_vis)
 
         # smooth limits: steering cannot jump wildly from one bad frame, speed ramps up
-        self.wheel += float(
-            np.clip(target_wheel - self.wheel, -c.wheel_rate, c.wheel_rate)
-        )
+        self.wheel += float(np.clip(target_wheel - self.wheel, -c.wheel_rate, c.wheel_rate))
         self.wheel = float(np.clip(self.wheel, 0, 100))
         if target_speed > self.speed:
             self.speed = min(target_speed, self.speed + c.speed_up_rate)
         else:
-            self.speed = target_speed  # slowing down is allowed at once
+            self.speed = target_speed                     # slowing down is allowed at once
         self.speed = float(np.clip(self.speed, 0, 100))
 
         # remember the command (it reaches the car later) and update the speed estimate
@@ -209,9 +179,7 @@ class Controller:
             applied = self.pending[0]
         else:
             applied = (self.wheel, self.speed)
-        self.v_est += (applied[1] / 100 * c.max_speed_ms - self.v_est) * min(
-            1.0, dt / c.speed_tau
-        )
+        self.v_est += (applied[1] / 100 * c.max_speed_ms - self.v_est) * min(1.0, dt / c.speed_tau)
         return self.wheel, self.speed, info
 
     @staticmethod
@@ -227,9 +195,7 @@ class Controller:
         h1 = math.atan2(d1[1], d1[0])
         h0 = math.atan2(d0[1], d0[0])
         seg = max(s[-1] - s[max(0, len(s) - 1 - n)], 1e-3)
-        k = (
-            math.atan2(math.sin(h1 - h0), math.cos(h1 - h0))
-        ) / seg  # signed bend (1/m)
+        k = (math.atan2(math.sin(h1 - h0), math.cos(h1 - h0))) / seg     # signed bend (1/m)
         rest = Ld - s[-1]
         x, y, h = float(p_end[0]), float(p_end[1]), h1
         steps = 10
@@ -242,10 +208,9 @@ class Controller:
     @staticmethod
     def _path_curvature(pts) -> float:
         """How sharp is the turn ahead (1/m)? Two estimates, the larger one wins:
-        * a smooth curve fitted to the line (good for gentle curves, ignores small jumps)
-        * total change of direction divided by the distance (works in U-turns, where the
-          line goes sideways and back and cannot be fitted as a function of 'forward').
-        """
+          * a smooth curve fitted to the line (good for gentle curves, ignores small jumps)
+          * total change of direction divided by the distance (works in U-turns, where the
+            line goes sideways and back and cannot be fitted as a function of 'forward')."""
         if len(pts) < 6:
             return 0.0
         s = np.r_[0.0, np.cumsum(np.hypot(np.diff(pts[:, 0]), np.diff(pts[:, 1])))]
@@ -259,9 +224,7 @@ class Controller:
         n = max(2, len(pts) // 5)
         d0 = pts[n] - pts[0]
         d1 = pts[-1] - pts[-1 - n]
-        turn = abs(
-            np.arctan2(d0[0] * d1[1] - d0[1] * d1[0], d0[0] * d1[0] + d0[1] * d1[1])
-        )
+        turn = abs(np.arctan2(d0[0] * d1[1] - d0[1] * d1[0], d0[0] * d1[0] + d0[1] * d1[1]))
         k_turn = float(turn / max(s[-1], 0.1))
         return max(k_fit, k_turn)
 
@@ -270,16 +233,16 @@ class Controller:
         """Look-ahead point back into work-image pixels (only for drawing the overlay)."""
         c = self.cfg
         cs, sn = math.cos(ph), math.sin(ph)
-        gx = px + tx * cs - ty * sn - c.camera_forward_m  # camera frame
+        gx = px + tx * cs - ty * sn - c.camera_forward_m          # camera frame
         gy = py + tx * sn + ty * cs
         if gx <= 1e-3:
             return (W / 2, H - 1)
         cam = self.cam
-        xd, yd = gy / gx, cam.height_m / gx  # undistorted ray
+        xd, yd = gy / gx, cam.height_m / gx                       # undistorted ray
         # approximate inverse of the barrel distortion (2 iterations)
         xu, yu = xd, yd
         for _ in range(2):
-            r2 = (xu**2 + yu**2) / ((cam.width / 2 / cam.f) ** 2)
+            r2 = (xu ** 2 + yu ** 2) / ((cam.width / 2 / cam.f) ** 2)
             xu, yu = xd / (1 + cam.distortion * r2), yd / (1 + cam.distortion * r2)
         u = xu * cam.f + cam.width / 2
         v = yu * cam.f + cam.horizon * cam.height

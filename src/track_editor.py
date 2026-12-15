@@ -85,12 +85,8 @@ class Editor:
         self.track = None
         if len(self.points) < 4:
             return
-        cfg = TrackConfig(
-            name=self.name, style=self.style, area=self.area, mpp=1.0 / PX_PER_M
-        )
-        with contextlib.redirect_stdout(
-            io.StringIO()
-        ):  # problems are shown in the window
+        cfg = TrackConfig(name=self.name, style=self.style, area=self.area, mpp=1.0 / PX_PER_M)
+        with contextlib.redirect_stdout(io.StringIO()):          # problems are shown in the window
             self.track = Track(cfg, points=self.points)
 
     def save(self) -> str:
@@ -110,99 +106,32 @@ class Editor:
             cv2.rectangle(img, (m, m), (W - m, H - m), (236, 238, 240), -1)
         # grid every 0.5 m
         for gx in np.arange(0, self.area[0] + 1e-6, 0.5):
-            cv2.line(
-                img,
-                (int(gx * PX_PER_M), 0),
-                (int(gx * PX_PER_M), H),
-                (200, 200, 200),
-                1,
-            )
-            cv2.putText(
-                img,
-                f"{gx:g}",
-                (int(gx * PX_PER_M) + 2, 12),
-                FONT,
-                0.35,
-                (120, 120, 120),
-                1,
-                cv2.LINE_AA,
-            )
+            cv2.line(img, (int(gx * PX_PER_M), 0), (int(gx * PX_PER_M), H), (200, 200, 200), 1)
+            cv2.putText(img, f"{gx:g}", (int(gx * PX_PER_M) + 2, 12), FONT, 0.35, (120, 120, 120), 1, cv2.LINE_AA)
         for gy in np.arange(0, self.area[1] + 1e-6, 0.5):
-            cv2.line(
-                img,
-                (0, int(gy * PX_PER_M)),
-                (W, int(gy * PX_PER_M)),
-                (200, 200, 200),
-                1,
-            )
-            cv2.putText(
-                img,
-                f"{gy:g}",
-                (2, int(gy * PX_PER_M) - 2),
-                FONT,
-                0.35,
-                (120, 120, 120),
-                1,
-                cv2.LINE_AA,
-            )
+            cv2.line(img, (0, int(gy * PX_PER_M)), (W, int(gy * PX_PER_M)), (200, 200, 200), 1)
+            cv2.putText(img, f"{gy:g}", (2, int(gy * PX_PER_M) - 2), FONT, 0.35, (120, 120, 120), 1, cv2.LINE_AA)
         # control points
         pts = [self.to_px(x, y) for x, y in self.points]
         if len(pts) > 1:
-            cv2.polylines(
-                img,
-                [np.array(pts, np.int32)],
-                len(pts) >= 4,
-                (255, 160, 0),
-                1,
-                cv2.LINE_AA,
-            )
+            cv2.polylines(img, [np.array(pts, np.int32)], len(pts) >= 4, (255, 160, 0), 1, cv2.LINE_AA)
         for i, p in enumerate(pts):
-            cv2.circle(
-                img,
-                p,
-                9 if i == 0 else 6,
-                (0, 0, 220) if i == 0 else (255, 120, 0),
-                -1,
-                cv2.LINE_AA,
-            )
-            cv2.putText(
-                img,
-                str(i + 1),
-                (p[0] + 8, p[1] - 8),
-                FONT,
-                0.45,
-                (60, 60, 60),
-                1,
-                cv2.LINE_AA,
-            )
+            cv2.circle(img, p, 9 if i == 0 else 6, (0, 0, 220) if i == 0 else (255, 120, 0), -1, cv2.LINE_AA)
+            cv2.putText(img, str(i + 1), (p[0] + 8, p[1] - 8), FONT, 0.45, (60, 60, 60), 1, cv2.LINE_AA)
         if len(pts) >= 2:
             a, b = np.array(pts[0], float), np.array(pts[1], float)
             d = (b - a) / max(1e-6, np.linalg.norm(b - a))
-            cv2.arrowedLine(
-                img,
-                pts[0],
-                tuple((a + d * 45).astype(int)),
-                (0, 0, 220),
-                3,
-                cv2.LINE_AA,
-                tipLength=0.35,
-            )
+            cv2.arrowedLine(img, pts[0], tuple((a + d * 45).astype(int)), (0, 0, 220), 3, cv2.LINE_AA, tipLength=0.35)
 
         # status bar
         bar = np.full((70, W, 3), (32, 30, 28), np.uint8)
         if self.track is None:
-            status, col = f"Click at least 4 points ({len(self.points)} so far).", (
-                200,
-                200,
-                200,
-            )
+            status, col = f"Click at least 4 points ({len(self.points)} so far).", (200, 200, 200)
         elif self.track.problems:
             status, col = "NOT DRIVABLE: " + self.track.problems[0], (80, 80, 255)
         else:
-            status = (
-                f"OK - drivable.  Length {self.track.length:.1f} m,  "
-                f"tightest turn radius {self.track.min_radius:.2f} m"
-            )
+            status = (f"OK - drivable.  Length {self.track.length:.1f} m,  "
+                      f"tightest turn radius {self.track.min_radius:.2f} m")
             col = (120, 230, 120)
         cv2.putText(bar, status[:110], (10, 25), FONT, 0.5, col, 1, cv2.LINE_AA)
         help_txt = f"[{self.name}]  S save  Z undo  C clear  T paper/mat  Q quit   {self.message}"
@@ -212,29 +141,17 @@ class Editor:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument(
-        "--name", default="my_track", help="file name in tracks/ (without .json)"
-    )
-    ap.add_argument(
-        "--area",
-        type=float,
-        nargs=2,
-        default=(4.0, 3.0),
-        metavar=("W", "H"),
-        help="floor size in metres",
-    )
-    ap.add_argument(
-        "--load", default=None, help="edit an existing track (points-based)"
-    )
+    ap.add_argument("--name", default="my_track", help="file name in tracks/ (without .json)")
+    ap.add_argument("--area", type=float, nargs=2, default=(4.0, 3.0), metavar=("W", "H"),
+                    help="floor size in metres")
+    ap.add_argument("--load", default=None, help="edit an existing track (points-based)")
     args = ap.parse_args()
 
     points, area, name = None, tuple(args.area), args.name
     if args.load:
         desc, name = track_library.load(args.load)
         if "points" not in desc:
-            sys.exit(
-                "This track is made with a DRIVE program. Edit its JSON file instead."
-            )
+            sys.exit("This track is made with a DRIVE program. Edit its JSON file instead.")
         points = [tuple(p) for p in desc["points"]]
         area = tuple(desc.get("area", area))
 
@@ -270,9 +187,7 @@ def main() -> None:
             else:
                 path = ed.save()
                 ed.message = f"Saved {os.path.relpath(path)}"
-                print(
-                    f"Saved {path}\nRace on it:  python src/run_sim.py --track {ed.name}"
-                )
+                print(f"Saved {path}\nRace on it:  python src/run_sim.py --track {ed.name}")
         elif key == ord("z") and ed.points:
             ed.points.pop()
             ed.rebuild()

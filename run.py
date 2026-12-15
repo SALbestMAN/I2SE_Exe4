@@ -2,12 +2,16 @@
 One entry point for the whole project.
 
     python3 run.py                    menu: pick what to run by number
+    python3 run.py car                race with the real car (phone page: START / STOP)
+    python3 run.py car --max-speed 40 ... with a speed limit
+    python3 run.py check              first day: connection check and car measurements
     python3 run.py sim                self-driving car in the simulator
     python3 run.py sim class_mat mat  ... on a chosen track and track style
     python3 run.py video videos/7.mp4 middle line + Wheel/Speed overlay on a recorded video
     python3 run.py drive              drive the simulator car yourself (keyboard)
     python3 run.py benchmark          score the driver on the test tracks
     python3 run.py eval               score the lane detection on the labeled real frames
+    python3 run.py train              train the driving parameters in the simulator
 
 The first run installs what it needs (OpenCV and NumPy) into a local folder `.venv`,
 so nothing has to be set up by hand and nothing is installed system-wide.
@@ -22,19 +26,14 @@ import sys
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "src")
 VENV = os.path.join(ROOT, ".venv")
-VENV_PY = (
-    os.path.join(VENV, "Scripts", "python.exe")
-    if os.name == "nt"
-    else os.path.join(VENV, "bin", "python")
-)
+VENV_PY = os.path.join(VENV, "Scripts", "python.exe") if os.name == "nt" else os.path.join(VENV, "bin", "python")
 
 
 # ----------------------------------------------------------------------------- setup
 def _have_packages() -> bool:
     try:
-        import cv2  # noqa: F401
-        import numpy  # noqa: F401
-
+        import cv2      # noqa: F401
+        import numpy    # noqa: F401
         return True
     except ImportError:
         return False
@@ -50,24 +49,14 @@ def ensure_ready() -> None:
     in_venv = os.path.abspath(sys.prefix) == os.path.abspath(VENV)
     if not in_venv:
         if not os.path.exists(VENV_PY):
-            print(
-                "First run: creating a local environment in .venv (one time only) ..."
-            )
+            print("First run: creating a local environment in .venv (one time only) ...")
             subprocess.check_call([sys.executable, "-m", "venv", VENV])
-        if (
-            subprocess.call(
-                [VENV_PY, "-c", "import cv2, numpy"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            != 0
-        ):
+        if subprocess.call([VENV_PY, "-c", "import cv2, numpy"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
             _install(VENV_PY)
         sys.exit(subprocess.call([VENV_PY, os.path.abspath(__file__)] + sys.argv[1:]))
     _install(sys.executable)
-    sys.exit(
-        subprocess.call([sys.executable, os.path.abspath(__file__)] + sys.argv[1:])
-    )
+    sys.exit(subprocess.call([sys.executable, os.path.abspath(__file__)] + sys.argv[1:]))
 
 
 def _install(python: str) -> None:
@@ -111,6 +100,18 @@ def cmd_benchmark(args: list[str]) -> int:
     return script("benchmark.py", *args)
 
 
+def cmd_train(args: list[str]) -> int:
+    return script("train.py", *args)
+
+
+def cmd_car(args: list[str]) -> int:
+    return script("run_car.py", *args)
+
+
+def cmd_check(args: list[str]) -> int:
+    return script("car_check.py", *args)
+
+
 def cmd_eval(args: list[str]) -> int:
     if not os.path.exists(os.path.join(ROOT, "labels", "labels.json")):
         print("No labeled frames found (labels/labels.json).")
@@ -119,11 +120,14 @@ def cmd_eval(args: list[str]) -> int:
 
 
 COMMANDS = {
+    "car": (cmd_car, "RACE with the real car (phone page with START / STOP)"),
+    "check": (cmd_check, "First day with the car: connection check and measurements"),
     "sim": (cmd_sim, "Self-driving car in the simulator"),
     "video": (cmd_video, "Overlay (middle line + Wheel/Speed) on a recorded video"),
     "drive": (cmd_drive, "Drive the simulator car yourself (keyboard)"),
     "benchmark": (cmd_benchmark, "Score the driver on the simulator test tracks"),
     "eval": (cmd_eval, "Score the lane detection on the labeled real frames"),
+    "train": (cmd_train, "Train the driving parameters in the simulator (about 1.5 hours)"),
 }
 
 
@@ -142,19 +146,10 @@ def ask(question: str, options: list[str], default: int = 1) -> int:
 
 def pick_video() -> str | None:
     folder = os.path.join(ROOT, "videos")
-    vids = (
-        sorted(
-            f
-            for f in os.listdir(folder)
-            if f.lower().endswith((".mp4", ".mov", ".avi"))
-        )
-        if os.path.isdir(folder)
-        else []
-    )
+    vids = sorted(f for f in os.listdir(folder) if f.lower().endswith((".mp4", ".mov", ".avi"))) \
+        if os.path.isdir(folder) else []
     if not vids:
-        print(
-            "Put the race videos in the 'videos' folder, or run:  python3 run.py video <file>"
-        )
+        print("Put the race videos in the 'videos' folder, or run:  python3 run.py video <file>")
         return None
     print("\nWhich video?")
     return os.path.join("videos", vids[ask("Video", vids) - 1])
@@ -166,23 +161,12 @@ def menu() -> int:
     choice = names[ask("What do you want to run?", [COMMANDS[n][1] for n in names]) - 1]
     args: list[str] = []
     if choice in ("sim", "drive"):
-        tracks = [
-            "kidney",
-            "oval",
-            "chicane",
-            "serpentine",
-            "grand_prix",
-            "class_mat",
-            "random",
-        ]
+        tracks = ["kidney", "oval", "chicane", "serpentine", "grand_prix", "class_mat", "random"]
         print("\nWhich track?")
         args.append(tracks[ask("Track", tracks) - 1])
         print("\nWhich track style?")
-        args.append(
-            ["paper", "mat"][
-                ask("Style", ["White paper, black lines", "Dark mat, white lines"]) - 1
-            ]
-        )
+        args.append(["paper", "mat", "pink"][ask("Style", ["White paper, black lines", "Dark mat, white lines",
+                                                        "Pink board, black lines"]) - 1])
     return COMMANDS[choice][0](args)
 
 
