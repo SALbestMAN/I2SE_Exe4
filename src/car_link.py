@@ -45,7 +45,10 @@ class CarConfig:
     throttle_reversed: bool = False   # True if a bigger byte drives BACKWARD
     latency_s: float = 0.12           # camera + WiFi + car delay (measured by car_check.py)
     turn_radius_m: float = 0.0        # measured by car_check.py (0 = not measured yet)
-    speed_ms_at_max: float = 0.0      # measured by car_check.py (0 = not measured yet)
+    turn_power: int = 0               # extra power (above throttle_start) a full turn needs
+    speed_ms_at_max: float = 0.0      # measured by car_check.py (0 = not measured yet), real m/s
+    world_scale: float = 1.86         # simulator metres per real metre (road 0.22 m in the simulator,
+                                      # about 0.118 m on the real boards; see photo_track.py)
 
     @staticmethod
     def load(path: str = CAR_JSON) -> "CarConfig":

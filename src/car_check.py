@@ -9,10 +9,11 @@ Steps (results are saved in car.json and used by run_car.py):
                      (lift the car: wheels in the air)
   3. Dead zone     - lowest throttle that turns the wheels (car lifted)
   4. Straight trim - steering byte that drives straight (car on the floor, 1 m free space)
-  5. Delay         - time from "go" to the camera seeing motion (automatic, car on the floor)
-  6. Turning circle- full lock, slow; you measure the circle with a tape
-  7. Top speed     - 1.5 s at the highest throttle; you measure the distance with a tape
-  8. Manual drive  - drive with the keyboard and record a video (W/S, A/D, SPACE, Q)
+  5. Floor start   - lowest power that moves the car ON THE FLOOR (automatic, camera)
+  6. Delay         - time from "go" to the camera seeing motion (automatic, car on the floor)
+  7. Turning circle- full lock; power raised until it drives; you measure the circle with a tape
+  8. Top speed     - 1.5 s at the highest throttle; you measure the distance with a tape
+  9. Manual drive  - drive with the keyboard and record a video (W/S, A/D, SPACE, Q)
 
 Always keep a hand near the car. Ctrl+C stops the car at any time.
 """
@@ -182,16 +183,71 @@ def step_delay(cfg: CarConfig, link: CarLink) -> None:
 
 
 def step_circle(cfg: CarConfig, link: CarLink) -> None:
-    print("\nThe car drives slowly with full steering for 4 s (a circle). Put it in an open area")
-    print("of about 1 x 1 m, and mark where the car's centre passes (e.g. watch from above).")
-    input("Press ENTER to begin ...")
+    print("\nThe car drives with full steering for 4 s (a circle). Put it in an open area of about")
+    print("1 x 1 m, and mark where the car's centre passes (e.g. watch from above).")
+    print("Turning needs more power than driving straight, so the power is raised until it drives.")
     steer = cfg.steer_center + (-1 if cfg.steer_reversed else 1) * cfg.steer_span
-    hold(link, steer, slow(cfg), 4.0)
+    extra = 10
+    while True:
+        input(f"Press ENTER to drive the circle (power: dead zone + {extra}) ...")
+        hold(link, steer, slow(cfg, extra), 4.0)
+        a = ask("Did it drive a full circle smoothly? (y = yes, n = it stopped / too slow, f = too fast)", "y")
+        if a.lower().startswith("y"):
+            break
+        extra = extra + 5 if a.lower().startswith("n") else max(3, extra - 3)
+        if extra > 60:
+            print("Even high power does not move it - check the battery.")
+            return
     d = ask("Diameter of the circle in cm (car centre path):", "")
     if d:
         cfg.turn_radius_m = round(float(d) / 200.0, 3)
-        cfg.save()
-        print(f"Saved: turn_radius_m={cfg.turn_radius_m}  (simulator steering limit will use it)")
+    cfg.turn_power = extra
+    cfg.save()
+    print(f"Saved: turn_radius_m={cfg.turn_radius_m}, power needed in a full turn = dead zone + {extra}")
+
+
+def step_floor_start(cfg: CarConfig, link: CarLink) -> None:
+    """The dead zone measured in the air is too low on the floor (the car's weight, friction).
+    Here the power rises with the car ON THE FLOOR until the camera sees it move."""
+    print("\nCar on the floor, 50 cm free ahead. The power rises slowly until the camera sees motion.")
+    input("Press ENTER to begin ...")
+    cam = CameraStream(cfg.rtsp_url)
+    found = None
+    try:
+        def gray():
+            f, _, _ = cam.read(timeout=1)
+            return None if f is None else cv2.GaussianBlur(
+                cv2.cvtColor(cv2.resize(f, (160, 90)), cv2.COLOR_BGR2GRAY), (5, 5), 0)
+        base = None
+        for _ in range(10):
+            g = gray()
+            base = g if g is not None else base
+        noise = [float(np.mean(cv2.absdiff(gray(), base))) for _ in range(8)]
+        thr = max(np.mean(noise) + 4 * np.std(noise), np.mean(noise) + 1.5)
+        for step in range(abs(cfg.throttle_start - cfg.throttle_stop), 60):
+            t_end = time.time() + 0.5
+            moved = False
+            while time.time() < t_end:
+                link.drive_raw(cfg.steer_center, link.forward(step))
+                g = gray()
+                if g is not None and float(np.mean(cv2.absdiff(g, base))) > thr:
+                    moved = True
+                    break
+            print(f"  power {step}")
+            if moved:
+                found = step
+                break
+    finally:
+        link.stop()
+        cam.close()
+    if found is None:
+        print("No motion seen - nothing saved.")
+        return
+    cfg.throttle_start = link.forward(found)
+    if abs(cfg.throttle_max - cfg.throttle_stop) <= found:
+        cfg.throttle_max = link.forward(found + 20)
+    cfg.save()
+    print(f"Saved: throttle_start=0x{cfg.throttle_start:02X} (lowest power that moves the car on the floor)")
 
 
 def step_speed(cfg: CarConfig, link: CarLink) -> None:
@@ -248,6 +304,7 @@ def step_manual(cfg: CarConfig, link: CarLink) -> None:
 
 STEPS = [("Connection", step_connection), ("Directions (car lifted)", step_directions),
          ("Dead zone (car lifted)", step_dead_zone), ("Straight trim", step_trim),
+         ("Start power on the floor (automatic)", step_floor_start),
          ("Delay (automatic)", step_delay), ("Turning circle", step_circle),
          ("Top speed", step_speed), ("Manual drive + record", step_manual)]
 

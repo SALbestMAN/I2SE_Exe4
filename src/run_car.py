@@ -199,7 +199,9 @@ def main() -> None:
 
     ccfg = ControllerConfig(latency_s=cfg.latency_s, fps=cam.fps)
     if cfg.speed_ms_at_max > 0:
-        ccfg.max_speed_ms = cfg.speed_ms_at_max
+        # the controller works in the simulator's units (camera model 0.06 m high, road 0.22 m),
+        # so a real speed is converted with the same scale as the tracks
+        ccfg.max_speed_ms = cfg.speed_ms_at_max * cfg.world_scale
     detector, controller = LaneDetector(), Controller(ccfg)
 
     out_dir = os.path.join(ROOT, "recordings", "car_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
@@ -217,6 +219,11 @@ def main() -> None:
             lane = detector.detect(frame)
             wheel, speed, info = controller.update(lane)
             speed = min(speed, race.max_speed)
+            if cfg.turn_power > 0 and speed > 0 and abs(wheel - 50) > 25:
+                # sharp turn: the motor needs more power to keep moving (measured by car_check)
+                span = max(1, abs(cfg.throttle_max - cfg.throttle_start))
+                need = 100.0 * cfg.turn_power * min(1.0, (abs(wheel - 50) - 25) / 25) / span
+                speed = max(speed, min(need, race.max_speed))
 
             # safety: line lost for too long
             if lane.source in ("none", "memory"):
