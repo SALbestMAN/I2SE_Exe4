@@ -1,15 +1,15 @@
 {
-  "fitness": -14.452498935600568,
+  "fitness": -4.3753272414889635,
   "params": {
-    "lookahead_min": 0.1194,
-    "lookahead_per_ms": 0.0,
-    "lookahead_curve": 1.4579,
-    "a_lat": 2.265,
-    "a_brake": 2.7629,
-    "min_speed": 21.7726,
-    "max_speed": 100.0,
-    "speed_up_rate": 9.5223,
-    "wheel_rate": 18.2418,
-    "edge_turn_speed": 20.6307
+    "lookahead_min": 0.08,
+    "lookahead_per_ms": 0.1191,
+    "lookahead_curve": 1.8991,
+    "a_lat": 0.8,
+    "a_brake": 2.114,
+    "min_speed": 12.0,
+    "max_speed": 93.1898,
+    "speed_up_rate": 5.2755,
+    "wheel_rate": 21.4947,
+    "edge_turn_speed": 39.3751
   }
 }

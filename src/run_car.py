@@ -30,6 +30,7 @@ import argparse
 import csv
 import json
 import os
+import signal
 import socket
 import sys
 import threading
@@ -90,6 +91,7 @@ input{width:60%}
 <div id="st">...</div>
 <div class="row"><button id="go" onclick="post('/start')">START</button>
 <button id="stop" onclick="post('/stop')">STOP</button></div>
+<div class="sm"><button style="font-size:16px;padding:8px 18px;background:#555" onclick="post('/quit')">QUIT program</button></div>
 <div class="sm">Speed limit <input id="cap" type="range" min="10" max="100" step="5"
  onchange="post('/cap?v='+this.value)"> <span id="capv"></span>%</div>
 <script>
@@ -143,6 +145,9 @@ def make_handler(race: Race):
                 race.start()
             elif self.path == "/stop":
                 race.stop()
+            elif self.path == "/quit":
+                race.stop("Program closed")
+                race.quit = True
             elif self.path.startswith("/cap?v="):
                 try:
                     race.max_speed = float(max(10, min(100, float(self.path.split("=")[1]))))
@@ -195,7 +200,8 @@ def main() -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     ip = local_ip(cfg.car_ip)
     print(f"\nPhone page:  http://{ip}:{args.port}   (phone on the same WiFi as the car)")
-    print("Laptop:      SPACE = start/stop, Q = quit (with --show), Ctrl+C = stop and quit\n")
+    print("Terminal:    type  s + ENTER  = start/stop,   q + ENTER  = quit   (Ctrl+C works too)")
+    print("Every run (START .. STOP) is saved at once in recordings/car_<time>/\n")
 
     ccfg = ControllerConfig(latency_s=cfg.latency_s, fps=cam.fps)
     if cfg.speed_ms_at_max > 0:
@@ -205,21 +211,41 @@ def main() -> None:
     # The real boards: road 0.22 m in the controller's units (11.8 cm real), black lines on a
     # board of the same colour inside and outside the track -> trust the known road width, and
     # never take a long thin piece of a solid line for a dash (checked on the first recordings).
-    dcfg = DetectorConfig(road_width_m=0.22, road_width_tol=1.2, dash_max_elong=6.5, dash_min_elong=1.4)
+    dcfg = DetectorConfig(road_width_m=0.22, road_width_tol=1.2, dash_max_elong=6.5, dash_min_elong=1.4,
+                          board_mode=True)   # dashes measured on the floor: never a solid line
     detector, controller = LaneDetector(dcfg), Controller(ccfg)
 
     # closing the terminal or killing the program must still stop the car and save the videos
-    import signal
-
     def _quit(*_):
         raise KeyboardInterrupt
-    for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
-        if sig is not None:
-            signal.signal(sig, _quit)
 
-    out_dir = os.path.join(ROOT, "recordings", "car_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
-    writers = None
-    frame_no, rec_frame, lost_since = 0, 0, None
+    rec = {"w": None, "dir": None, "n": 0}
+
+    def rec_close():
+        """Finish the current recording (called when the car stops, so the files are always
+        complete - no need to quit the program to save them)."""
+        if rec["w"]:
+            rec["w"][0].release()
+            rec["w"][1].release()
+            rec["w"][2].close()
+            print(f"Saved: {rec['dir']}  ({rec['n']} frames)")
+            rec["w"] = None
+
+    # keyboard in the terminal: type q + ENTER to quit, s + ENTER to start/stop
+    def _stdin():
+        for line in sys.stdin:
+            c = line.strip().lower()
+            if c == "q":
+                race.quit = True
+                break
+            if c == "s":
+                race.stop() if race.state == "RUNNING" else race.start()
+    threading.Thread(target=_stdin, daemon=True).start()
+    for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        if sig is not None:
+            signal.signal(sig, _quit)                # set again: the camera library may replace it
+
+    frame_no, lost_since, board_lab = 0, None, None
     try:
         while not race.quit:
             frame, n, t_frame = cam.read(timeout=0.5)
@@ -245,6 +271,15 @@ def main() -> None:
                     race.stop("Middle line lost")
             else:
                 lost_since = None
+            # safety: the "road" in front of the car is no longer the board's colour (off the board)
+            if race.state == "RUNNING" and detector.road_lab is not None:
+                lab = detector.road_lab.astype(float)
+                if board_lab is None:
+                    board_lab = lab.copy()
+                elif abs(lab[0] - board_lab[0]) * 0.5 + abs(lab[1] - board_lab[1]) + abs(lab[2] - board_lab[2]) > 25:
+                    race.stop("Off the board")
+            elif race.state != "RUNNING":
+                board_lab = None
             if race.state == "RUNNING" and time.time() - race.t_start > race.seconds:
                 with race.lock:
                     race.state, race.reason = "ENDED", f"Race time over ({race.seconds:.0f} s)"
@@ -256,22 +291,26 @@ def main() -> None:
                 link.drive(50, 0)                            # keeps the heartbeat: stopped
             vis = draw_overlay(frame, lane, wheel if running else 50, speed if running else 0, info)
 
-            # recording (only while driving)
+            # recording: one folder per run (START .. stop), closed as soon as the car stops
             if running:
-                if writers is None:
-                    os.makedirs(out_dir, exist_ok=True)
+                if rec["w"] is None:
+                    rec["dir"] = os.path.join(ROOT, "recordings", "car_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
+                    os.makedirs(rec["dir"], exist_ok=True)
                     H, W = frame.shape[:2]
                     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-                    writers = (cv2.VideoWriter(os.path.join(out_dir, "original.mp4"), fourcc, cam.fps, (W, H)),
-                               cv2.VideoWriter(os.path.join(out_dir, "overlay.mp4"), fourcc, cam.fps, (W, H)),
-                               open(os.path.join(out_dir, "commands.csv"), "w", newline=""))
-                    csv.writer(writers[2]).writerow(["time", "frame", "wheel", "speed"])
-                    print(f"Recording to {out_dir}")
-                writers[0].write(frame)
-                writers[1].write(vis)
-                csv.writer(writers[2]).writerow([f"{rec_frame / cam.fps:.3f}", rec_frame,
-                                                 f"{wheel:.1f}", f"{speed:.1f}"])
-                rec_frame += 1
+                    rec["w"] = (cv2.VideoWriter(os.path.join(rec["dir"], "original.mp4"), fourcc, cam.fps, (W, H)),
+                                cv2.VideoWriter(os.path.join(rec["dir"], "overlay.mp4"), fourcc, cam.fps, (W, H)),
+                                open(os.path.join(rec["dir"], "commands.csv"), "w", newline=""))
+                    csv.writer(rec["w"][2]).writerow(["time", "frame", "wheel", "speed"])
+                    rec["n"] = 0
+                    print(f"Recording to {rec['dir']}")
+                rec["w"][0].write(frame)
+                rec["w"][1].write(vis)
+                csv.writer(rec["w"][2]).writerow([f"{rec['n'] / cam.fps:.3f}", rec["n"],
+                                                  f"{wheel:.1f}", f"{speed:.1f}"])
+                rec["n"] += 1
+            else:
+                rec_close()
 
             small = cv2.resize(vis, (640, int(640 * vis.shape[0] / vis.shape[1])))
             race.jpeg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 70])[1].tobytes()
@@ -292,16 +331,10 @@ def main() -> None:
                 signal.signal(sig, signal.SIG_IGN)           # a 2nd Ctrl+C must not break the saving
         race.quit = True
         link.stop()                                          # stop the car first
-        if writers:
-            writers[0].release()
-            writers[1].release()
-            writers[2].close()
-            print(f"Saved: {out_dir}  ({rec_frame} frames)")
+        rec_close()
         link.close()                                         # sends STOP several more times
-        cam.close()
-        server.shutdown()
-        cv2.destroyAllWindows()
         print("Car stopped.")
+        os._exit(0)                                          # do not wait for the camera / web threads
 
 
 if __name__ == "__main__":

@@ -52,18 +52,18 @@ class ControllerConfig:
     latency_s: float = 0.12       # s, picture age + time for a command to reach the car
     camera_forward_m: float = 0.05  # camera position ahead of the rear axle
     fps: float = 25.0
-    # --- driving style: TRAINED in the simulator (src/train.py --boards-only: the 3 real boards) ---
+    # --- driving style: TRAINED in the simulator (src/train.py --boards-only: 3 real boards, real car, car detector) ---
     lookahead_min: float = 0.08   # m, look-ahead when slow
-    lookahead_per_ms: float = 0.022  # extra look-ahead per m/s of speed
-    lookahead_curve: float = 2.362  # shorten the look-ahead in turns: Ld / (1 + this * curvature)
+    lookahead_per_ms: float = 0.119  # extra look-ahead per m/s of speed
+    lookahead_curve: float = 1.899  # shorten the look-ahead in turns: Ld / (1 + this * curvature)
     a_lat: float = 0.8            # m/s^2, allowed sideways acceleration in turns
-    a_brake: float = 2.132          # m/s^2, how hard we assume the car can slow down
-    min_speed: float = 15.562       # % never slower than this while driving (car must keep moving)
-    max_speed: float = 100.0      # %
+    a_brake: float = 2.114          # m/s^2, how hard we assume the car can slow down
+    min_speed: float = 12.0       # % never slower than this while driving (car must keep moving)
+    max_speed: float = 93.19      # %
     lost_speed: float = 15.0      # % while using the remembered line
-    speed_up_rate: float = 6.381    # % per frame, how fast speed may increase (smooth acceleration)
-    wheel_rate: float = 22.865      # % per frame, max steering change (protects from single bad frames)
-    edge_turn_speed: float = 24.296 # % speed when the road leaves the image to the side (sharp turn)
+    speed_up_rate: float = 5.276    # % per frame, how fast speed may increase (smooth acceleration)
+    wheel_rate: float = 21.495      # % per frame, max steering change (protects from single bad frames)
+    edge_turn_speed: float = 39.375 # % speed when the road leaves the image to the side (sharp turn)
 
 
 class Controller:

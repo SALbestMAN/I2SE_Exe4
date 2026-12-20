@@ -55,7 +55,13 @@ SETS = {
              (os.path.join(TRACKS_DIR, "class_mat.json"), "mat", None),
              ("random", "paper", 101), ("random", "mat", 102), ("random", "paper", 103),
              ("random", "mat", 104)],
+    # the real boards (photo tracks), with more samples each
+    "boards": [(os.path.join(TRACKS_DIR, n + ".json"), st, None)
+               for n, st in (("pink11", "pink"), ("pink4", "pink"), ("white1", "paper"))],
 }
+# detection settings used by the car on the boards (src/run_car.py)
+BOARD_DETECTOR = dict(road_width_m=0.22, road_width_tol=1.2, dash_max_elong=6.5, dash_min_elong=1.4,
+                      board_mode=True)
 
 
 # ----------------------------------------------------------------------------- geometry

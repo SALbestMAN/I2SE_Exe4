@@ -93,11 +93,14 @@ def fitness_of(rows) -> float:
     return float(np.mean([r["laps_per_min"] - 2.0 * r["offroad"] for r in rows]))
 
 
+DET_PARAMS = None        # detection settings for training (the boards use the car's settings)
+
+
 def _episode(job):
     track, style, seed, cond, params = job
     B.CONDITIONS["_train"] = cond
     B.CAMERA_SIZE = FAST_CAMERA
-    return B.run_episode(track, style, seed, "_train", SECONDS, ctrl_params=params)
+    return B.run_episode(track, style, seed, "_train", SECONDS, ctrl_params=params, det_params=DET_PARAMS)
 
 
 def evaluate(pool, population: list[dict]) -> list[float]:
@@ -181,6 +184,9 @@ def main() -> None:
     args = ap.parse_args()
     if args.boards_only:
         TRAIN[:] = [t for t in TRAIN if str(t[0]).endswith(".json")]
+        global DET_PARAMS
+        from sim_labels import BOARD_DETECTOR
+        DET_PARAMS = dict(BOARD_DETECTOR)
         print(f"Training on {len(TRAIN)} real boards only")
     os.makedirs(OUT, exist_ok=True)
 

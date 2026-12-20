@@ -52,3 +52,19 @@ class CameraGeometry:
         """Same, for points given in another image size (e.g. the small work image)."""
         su, sv = self.width / img_w, self.height / img_h
         return self.to_ground(np.asarray(u) * su, np.asarray(v) * sv)
+
+    def from_ground(self, fw, rt, img_w: int, img_h: int):
+        """(forward, right) metres -> pixels in an image of size img_w x img_h (inverse of
+        to_ground_from; the lens distortion is undone by a few fixed-point steps)."""
+        fw = np.asarray(fw, dtype=np.float64)
+        rt = np.asarray(rt, dtype=np.float64)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xu, yu = rt / fw, self.height_m / fw
+        xd, yd = xu, yu
+        for _ in range(6):
+            r2 = (xd ** 2 + yd ** 2) / ((self.width / 2 / self.f) ** 2)
+            xd, yd = xu / (1 + self.distortion * r2), yu / (1 + self.distortion * r2)
+        u = (xd * self.f + self.width / 2) * img_w / self.width
+        v = (yd * self.f + self.horizon * self.height) * img_h / self.height
+        return u, v
+

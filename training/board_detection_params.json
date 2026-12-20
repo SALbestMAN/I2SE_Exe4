@@ -1,0 +1,27 @@
+{
+  "params": {
+    "road_width_m": 0.22,
+    "road_width_tol": 1.2,
+    "dash_max_elong": 14.7217,
+    "dash_min_elong": 1.4778,
+    "color_threshold": 38.6638,
+    "line_threshold": 10.0,
+    "line_kernel": 7,
+    "dash_kernel": 21,
+    "dash_contrast": 15.4549,
+    "dash_angle": 24.6674,
+    "dash_max_gap": 3.366,
+    "dash_max_len": 0.6722,
+    "enclosed_dash_w": 0.3254,
+    "edge_weight": 0.9242,
+    "min_run_frac": 0.1946
+  },
+  "check_before": [
+    5.513086503732635,
+    0.3087557603686636
+  ],
+  "check_after": [
+    4.538612565434332,
+    0.41935483870967744
+  ]
+}

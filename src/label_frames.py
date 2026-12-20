@@ -45,7 +45,7 @@ import os
 import cv2
 import numpy as np
 
-LABEL_DIR = "labels"
+LABEL_DIR = os.environ.get("LABEL_DIR", "labels")   # e.g. LABEL_DIR=labels_pink for another set
 FRAMES_DIR = os.path.join(LABEL_DIR, "frames")
 LABELS_FILE = os.path.join(LABEL_DIR, "labels.json")
 VIDEO_EXT = (".mp4", ".mov", ".avi", ".mkv")
