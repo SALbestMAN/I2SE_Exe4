@@ -1,0 +1,18 @@
+{
+ "road_width_m": 0.22,
+ "road_width_tol": 1.2,
+ "dash_max_elong": 6.5,
+ "dash_min_elong": 1.4,
+ "board_mode": true,
+ "board_kernel": 17,
+ "board_contrast": 37.05465708602948,
+ "board_dash_min": 0.011577704352586926,
+ "board_dash_max": 0.0838213335649726,
+ "board_dash_width": 0.015,
+ "board_start_dist": 0.27000693353057603,
+ "board_start_side": 0.2119706131766799,
+ "board_link_max": 0.08,
+ "board_turn_deg": 40.19765458989441,
+ "board_min_gap": 0.00319900959250157,
+ "board_max_dist": 0.7615134258377244
+}

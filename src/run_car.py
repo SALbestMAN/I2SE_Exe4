@@ -213,6 +213,12 @@ def main() -> None:
     # never take a long thin piece of a solid line for a dash (checked on the first recordings).
     dcfg = DetectorConfig(road_width_m=0.22, road_width_tol=1.2, dash_max_elong=6.5, dash_min_elong=1.4,
                           board_mode=True)   # dashes measured on the floor: never a solid line
+    # settings trained on 102 hand-checked frames of the car's own camera on the pink board
+    trained = os.path.join(ROOT, "training", "pink_detection_params.json")
+    if os.path.exists(trained):
+        from dataclasses import replace
+        dcfg = replace(dcfg, **{k: v for k, v in json.load(open(trained)).items() if hasattr(dcfg, k)})
+        print("Using the trained board detection settings (training/pink_detection_params.json)")
     detector, controller = LaneDetector(dcfg), Controller(ccfg)
 
     # closing the terminal or killing the program must still stop the car and save the videos
