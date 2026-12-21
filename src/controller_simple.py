@@ -45,6 +45,7 @@ class ControllerConfig:
     lost_speed: float = 15.0   # % while using the remembered line
     speed_up: float = 1.0      # % per frame: accelerate gently after a turn
     slow_down: float = 17.815    # % per frame: brake quickly before a turn
+    wheel_rate: float = 25.0   # % per frame: max steering change (one bad frame cannot swing the wheel)
 
 
 class Controller:
@@ -93,7 +94,7 @@ class Controller:
             err = np.sign(end_x - cx) * max(abs(err), 1.0)
         steer = float(np.clip(err + c.kd * (err - self.prev_err), -1, 1))
         self.prev_err = err
-        self.wheel = 50.0 + 50.0 * steer
+        self.wheel += float(np.clip(50.0 + 50.0 * steer - self.wheel, -c.wheel_rate, c.wheel_rate))
 
         # speed: slow when the line bends (far point away from near point) or we steer hard
         bend = abs(far - near) * c.bend_gain + 0.5 * abs(steer) + (0.5 if edge else 0.0)
