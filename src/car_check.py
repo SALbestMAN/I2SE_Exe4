@@ -12,7 +12,7 @@ Steps (results are saved in car.json and used by run_car.py):
   5. Floor start   - lowest power that moves the car ON THE FLOOR (automatic, camera)
   6. Delay         - time from "go" to the camera seeing motion (automatic, car on the floor)
   7. Video delay   - camera looks at the laptop screen, which flashes (camera + WiFi delay only)
-  8. Turning circle- full lock; power raised until it drives; you measure the circle with a tape
+  8. Turning circle- full lock LEFT then RIGHT; film from above (or 2 coins) to measure each
   9. Top speed     - 1.5 s at the highest throttle; you measure the distance with a tape
   10. Manual drive - drive with the keyboard and record a video (W/S, A/D, SPACE, Q)
 
@@ -245,31 +245,40 @@ def step_video_delay(cfg: CarConfig, link: CarLink) -> None:
 
 
 def step_circle(cfg: CarConfig, link: CarLink) -> None:
-    print("\nThe car drives with full steering for 4 s (a circle). Put it in an open area of about")
-    print("1 x 1 m, and mark where the car's centre passes (e.g. watch from above).")
-    print("Turning needs more power than driving straight, so the power is raised until it drives.")
-    steer = cfg.steer_center + (-1 if cfg.steer_reversed else 1) * cfg.steer_span
-    extra = 10
-    while True:
-        input(f"Press ENTER to drive the circle (power: dead zone + {extra}) ...")
-        hold(link, steer, slow(cfg, extra), 4.0)
-        a = ask("Did it drive a full circle smoothly? (y = yes, n = it stopped / too slow, f = too fast)", "y")
-        if a.lower().startswith("y"):
-            break
-        extra = extra + 5 if a.lower().startswith("n") else max(3, extra - 3)
-        if extra > 60:
-            print("Even high power does not move it - check the battery.")
-            return
-    print("How to measure: put a small mark (coin) under the car's middle at the start. Drive the")
-    print("circle again and stop it (Ctrl+C is not needed: it stops by itself) - or simply look:")
-    print("the widest distance across the circle, from the OUTSIDE of the car on one side to the")
-    print("OUTSIDE of the car on the other side, MINUS the car's width = the diameter of the centre.")
-    d = ask("Diameter in cm (outside-to-outside minus car width):", "")
-    if d:
-        cfg.turn_radius_m = round(float(d) / 200.0, 3)
+    print("\nThe car drives full circles: first full LEFT, then full RIGHT (4 s each).")
+    print("Put the car on the floor with about 1 x 1 m free space around it.")
+    print("Easiest way to measure: film it from ABOVE with your phone, with a ruler, a sheet of")
+    print("A4 paper (29.7 cm) or the track board (70 x 100 cm) in the picture, and send the video.")
+    print("Or measure by hand: put a coin where the car's MIDDLE is when it starts; when it is")
+    print("half-way round (facing back), put a 2nd coin under its middle. Distance between the")
+    print("coins = the diameter.")
+    extra = cfg.turn_power or 10
+    radius = {}
+    for side, sign in (("LEFT", -1), ("RIGHT", 1)):
+        steer = cfg.steer_center + sign * (-1 if cfg.steer_reversed else 1) * cfg.steer_span
+        while True:
+            input(f"\nPress ENTER to drive a full {side} circle (power: dead zone + {extra}) ...")
+            hold(link, steer, slow(cfg, extra), 4.0)
+            a = ask(f"Did it drive round smoothly? (y = yes, n = it stopped / too slow, f = too fast)", "y")
+            if a.lower().startswith("y"):
+                break
+            extra = extra + 5 if a.lower().startswith("n") else max(3, extra - 3)
+            if extra > 60:
+                print("Even high power does not move it - check the battery.")
+                return
+        d = ask(f"{side} circle: diameter in cm (ENTER = I filmed it / will measure later):", "")
+        if d:
+            radius[side] = float(d) / 200.0
+    if "LEFT" in radius:
+        cfg.turn_radius_left_m = round(radius["LEFT"], 3)
+    if "RIGHT" in radius:
+        cfg.turn_radius_right_m = round(radius["RIGHT"], 3)
+    if radius:
+        cfg.turn_radius_m = round(sum(radius.values()) / len(radius), 3)
     cfg.turn_power = extra
     cfg.save()
-    print(f"Saved: turn_radius_m={cfg.turn_radius_m}, power needed in a full turn = dead zone + {extra}")
+    print(f"Saved: left {cfg.turn_radius_left_m} m, right {cfg.turn_radius_right_m} m, "
+          f"power in a full turn = dead zone + {extra}")
 
 
 def step_floor_start(cfg: CarConfig, link: CarLink) -> None:

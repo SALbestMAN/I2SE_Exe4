@@ -45,7 +45,9 @@ class CarConfig:
     throttle_reversed: bool = False   # True if a bigger byte drives BACKWARD
     latency_s: float = 0.12           # camera + WiFi + car delay (measured by car_check.py)
     video_delay_s: float = 0.0        # camera + WiFi only (screen flash test; 0 = not measured)
-    turn_radius_m: float = 0.0        # measured by car_check.py (0 = not measured yet)
+    turn_radius_m: float = 0.0        # measured by car_check.py (0 = not measured yet); average of both sides
+    turn_radius_left_m: float = 0.0   # full lock to the left
+    turn_radius_right_m: float = 0.0  # full lock to the right
     turn_power: int = 0               # extra power (above throttle_start) a full turn needs
     speed_ms_at_max: float = 0.0      # measured by car_check.py (0 = not measured yet), real m/s
     world_scale: float = 1.86         # simulator metres per real metre (road 0.22 m in the simulator,
