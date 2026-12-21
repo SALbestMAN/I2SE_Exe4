@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import os
 import signal
 import socket
@@ -172,7 +173,9 @@ def local_ip(towards: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", help="camera: RTSP URL (default from car.json) or a video file for testing")
-    ap.add_argument("--max-speed", type=float, default=50, help="speed limit in %% (default 50)")
+    ap.add_argument("--max-speed", type=float, default=35, help="speed on straights in %% (default 35); turns are slower")
+    ap.add_argument("--controller", choices=["simple", "full"], default="simple",
+                    help="simple = steer by the line in the picture (default); full = camera model + delay prediction")
     ap.add_argument("--seconds", type=float, default=60, help="race length (default 60)")
     ap.add_argument("--port", type=int, default=8000, help="phone page port")
     ap.add_argument("--show", action="store_true", help="also show a window on the laptop")
@@ -204,6 +207,10 @@ def main() -> None:
     print("Every run (START .. STOP) is saved at once in recordings/car_<time>/\n")
 
     ccfg = ControllerConfig(latency_s=cfg.latency_s, fps=cam.fps)
+    if cfg.turn_radius_m > 0:
+        # full lock of THIS car (measured by car_check, step 8), in simulator units
+        ccfg.max_steer_deg = math.degrees(math.atan(ccfg.wheelbase / (cfg.turn_radius_m * cfg.world_scale)))
+        print(f"Turning radius {cfg.turn_radius_m * 100:.1f} cm -> full lock = {ccfg.max_steer_deg:.1f} deg")
     if cfg.speed_ms_at_max > 0:
         # the controller works in the simulator's units (camera model 0.06 m high, road 0.22 m),
         # so a real speed is converted with the same scale as the tracks
@@ -219,7 +226,14 @@ def main() -> None:
         from dataclasses import replace
         dcfg = replace(dcfg, **{k: v for k, v in json.load(open(trained)).items() if hasattr(dcfg, k)})
         print("Using the trained board detection settings (training/pink_detection_params.json)")
-    detector, controller = LaneDetector(dcfg), Controller(ccfg)
+    if args.controller == "simple":
+        import controller_simple
+        scfg = controller_simple.ControllerConfig(max_speed=args.max_speed)
+        controller = controller_simple.Controller(scfg)
+        print(f"Simple controller: {scfg.max_speed:.0f}% on straights, {scfg.min_speed:.0f}% in the sharpest turns")
+    else:
+        controller = Controller(ccfg)
+    detector = LaneDetector(dcfg)
 
     # closing the terminal or killing the program must still stop the car and save the videos
     def _quit(*_):

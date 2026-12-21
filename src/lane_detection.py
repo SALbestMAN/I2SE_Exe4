@@ -77,6 +77,8 @@ class DetectorConfig:
     edge_min_len: float = 0.25     # a solid line is at least this long (x image width)
     # --- board mode (black lines on one colour; used by the car on the boards) ---
     board_mode: bool = False
+    board_fallback: bool = True     # no dashes seen: try the road-area method (False = keep the last dashes)
+    board_memory: int = 10          # frames the last dashed line is kept when no dashes are seen
     board_kernel: int = 21         # marks thinner than this (work px) stand out
     board_contrast: float = 35.0   # how much darker than the board a mark must be
     board_max_dist: float = 0.6    # m, farther marks are too small to measure
@@ -745,7 +747,16 @@ class LaneDetector:
         if cfg.board_mode:
             r_board = self._detect_board(img, roi, y0, W, H, road_is_bright)
             if r_board.source == "dashes":
+                self._board_prev, self._board_lost = r_board.path, 0
                 return r_board                      # the dashed line was found: follow it
+            if not cfg.board_fallback:
+                # no dashes (tight turn, line out of view): never jump to a solid line or a
+                # sign - keep the last dashed line for a moment, then report "lost"
+                self._board_lost = getattr(self, "_board_lost", 0) + 1
+                prev = getattr(self, "_board_prev", None)
+                if prev is not None and self._board_lost <= cfg.board_memory:
+                    r_board.path, r_board.found, r_board.source = prev, True, "memory"
+                return r_board
             # otherwise (tight turn, line out of view): the usual road-area method below
 
         # ---- 2. "not road" mask ----

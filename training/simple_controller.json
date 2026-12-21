@@ -1,0 +1,13 @@
+{
+ "kp": 1.195,
+ "ka": 3.0,
+ "kd": 0.203,
+ "far_y": 0.589,
+ "near_y": 0.9,
+ "bend_gain": 3.277,
+ "max_speed": 35.0,
+ "min_speed": 15.0,
+ "slow_down": 17.815,
+ "speed_up": 1.0,
+ "_sim_result": "[('pink11', 2.63, 5), ('white1', 2.47, 1), ('pink4', 2.51, 5)]"
+}

@@ -1,26 +1,29 @@
 """
-SIMPLE controller (first version, kept for comparison): steers by the angle to a look-ahead
-point measured in IMAGE pixels. It has no delay compensation, so with WiFi delay it zig-zags.
-The default controller is controller.py.
-
-Controller: turn the middle line into WHEEL and SPEED commands.
+SIMPLE controller (the default for the real car): steer by where the dashed line is IN THE
+PICTURE. No metres, no camera model, no delay prediction - so nothing that has to be measured
+on the car can be wrong.
 
   wheel:  0% = full left, 50% = straight, 100% = full right
   speed:  0% = stop,  100% = max forward   (no reverse)
 
-Idea (KISS -- "pure pursuit" with a PD flavour):
-  * pick a LOOK-AHEAD point on the middle line (a bit up the image)
-  * steer toward it: the angle between "straight ahead" and that point
-  * add a little of the NEAR error (are we already off-centre?) and damping
-  * speed: fast when we can see a long, straight road; slow in curves
+How it steers (a PD controller on two points of the line):
+  * NEAR point: where the line is at the bottom of the picture  -> are we on the line?
+  * FAR point:  where the line is higher up in the picture       -> where is it going?
+  * steer = kp * near offset + ka * far offset + kd * (change since last frame)
+  * the line leaves the picture to one side (sharp turn)        -> full lock to that side
 
-Default gains were found by automatic search in the simulator with 150 ms delay
-(see docs / training): they drive without leaving the road with or without delay.
+How it chooses the speed:
+  * straight line, seen far ahead      -> fast  (max_speed)
+  * the line bends, or we steer hard   -> slow  (min_speed)
+  * it slows down BEFORE the turn (it sees the far part bend) and speeds up gently after it.
+
+The numbers below were tuned automatically (CMA-ES, training/simple_controller.json) in the
+simulator on the three real boards (pink "11", pink "4", white "#1") with the real car model
+and 0.1 s delay. max_speed is replaced by --max-speed of run_car.py (the straight-line speed).
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -30,56 +33,75 @@ from lane_detection import LaneResult
 
 @dataclass
 class ControllerConfig:
-    look_y: float = 0.70       # look-ahead row (fraction of image height)
-    camera_x: float = 0.50     # where "straight ahead" is in the image (0..1)
-    kp: float = 0.3            # near (lateral) error gain
-    ka: float = 0.8            # look-ahead angle gain
-    full_lock_deg: float = 75  # image angle to the look-ahead point that means full lock
-    kd: float = 0.6            # damping (fights oscillation caused by delay)
-    max_speed: float = 85.0    # % on a long straight
-    min_speed: float = 40.0    # % in the sharpest curve
-    lost_speed: float = 20.0   # % while using the remembered line
-    smooth_wheel: float = 0.0  # 0 = raw, 0.9 = very smooth (smoothing adds lag!)
-    smooth_speed: float = 0.7
+    near_y: float = 0.9       # near row (fraction of picture height, 1 = bottom)
+    far_y: float = 0.589        # far row
+    camera_x: float = 0.50     # where "straight ahead" is in the picture (0..1)
+    kp: float = 1.195            # near offset gain
+    ka: float = 3.0            # far offset gain
+    kd: float = 0.203            # damping (fights zig-zag caused by delay)
+    bend_gain: float = 3.277     # how strongly a bend of the line slows the car
+    max_speed: float = 35.0    # % on a straight
+    min_speed: float = 15.0    # % in the sharpest turn
+    lost_speed: float = 15.0   # % while using the remembered line
+    speed_up: float = 1.0      # % per frame: accelerate gently after a turn
+    slow_down: float = 17.815    # % per frame: brake quickly before a turn
 
 
 class Controller:
-    def __init__(self, config: ControllerConfig | None = None):
+    def __init__(self, config: ControllerConfig | None = None, camera=None):
         self.cfg = config or ControllerConfig()
         self.prev_err = 0.0
         self.wheel = 50.0
         self.speed = 0.0
 
-    def update(self, lane: LaneResult) -> tuple[float, float, dict]:
-        cfg = self.cfg
-        W, H = lane.work_size
-        info: dict = {}
+    @staticmethod
+    def _x_at(path: np.ndarray, y: float) -> float | None:
+        """x of the line at picture row y (None if the line does not reach that row)."""
+        ys, xs = path[:, 1], path[:, 0]
+        for i in range(len(path) - 1):
+            y0, y1 = ys[i], ys[i + 1]
+            if (y0 - y) * (y1 - y) <= 0 and y0 != y1:
+                return float(xs[i] + (y - y0) / (y1 - y0) * (xs[i + 1] - xs[i]))
+        return None
 
-        if lane.path is None:
-            self.speed *= cfg.smooth_speed            # coast down to 0
+    def update(self, lane: LaneResult) -> tuple[float, float, dict]:
+        c = self.cfg
+        info: dict = {}
+        if lane.path is None or len(lane.path) < 2:
+            self.speed = max(0.0, self.speed - c.slow_down)     # line lost: stop, keep the wheel
             return self.wheel, self.speed, info
 
-        cx, base_y = cfg.camera_x * W, H - 1
-        near_x, _ = lane.path[0]
-        tx, ty = lane.point_at(cfg.look_y * H)
+        W, H = lane.work_size
+        path = lane.path
+        cx, half = c.camera_x * W, W / 2
+        near_y = max(c.near_y * H, float(path[:, 1].min()))
+        far_y = max(c.far_y * H, float(path[:, 1].min()))
 
-        lateral = (near_x - cx) / (W / 2)                         # -1..1
-        angle = math.atan2(tx - cx, max(1.0, base_y - ty))        # rad, + = right
-        err = cfg.ka * angle / math.radians(cfg.full_lock_deg) + cfg.kp * lateral
-        steer = float(np.clip(err + cfg.kd * (err - self.prev_err), -1, 1))
+        nx = self._x_at(path, near_y)
+        if nx is None:
+            nx = float(path[0, 0])                    # line starts above the near row
+        fx = self._x_at(path, far_y)
+        end_x = float(path[-1, 0])
+        if fx is None:
+            fx = end_x                                # line does not reach far: use its end
+        near = (nx - cx) / half                       # -1 .. 1, + = line is to the right
+        far = (fx - cx) / half
+        err = c.kp * near + c.ka * far
+        # line runs out of the picture to one side = sharp turn that way
+        edge = min(end_x, W - end_x) < 0.03 * W and abs(end_x - cx) > 0.3 * W
+        if edge:
+            err = np.sign(end_x - cx) * max(abs(err), 1.0)
+        steer = float(np.clip(err + c.kd * (err - self.prev_err), -1, 1))
         self.prev_err = err
+        self.wheel = 50.0 + 50.0 * steer
 
-        # how much straight road do we see? (0..1)
-        roi_h = H - lane.roi_y0
-        visible = float(np.clip((base_y - lane.path[:, 1].min()) / roi_h, 0, 1))
-        bend = min(1.0, abs(steer) * 1.0 + (1 - visible) * 0.5)
-        target_speed = cfg.max_speed - (cfg.max_speed - cfg.min_speed) * bend
+        # speed: slow when the line bends (far point away from near point) or we steer hard
+        bend = abs(far - near) * c.bend_gain + 0.5 * abs(steer) + (0.5 if edge else 0.0)
+        target = c.max_speed - (c.max_speed - c.min_speed) * min(1.0, bend)
         if lane.source == "memory":
-            target_speed = min(target_speed, cfg.lost_speed)
-
-        self.wheel += (50 + 50 * steer - self.wheel) * (1 - cfg.smooth_wheel)
-        self.speed += (target_speed - self.speed) * (1 - cfg.smooth_speed)
-        self.wheel = float(np.clip(self.wheel, 0, 100))
+            target = min(target, c.lost_speed)
+        step = c.speed_up if target > self.speed else c.slow_down
+        self.speed += float(np.clip(target - self.speed, -step, step))
         self.speed = float(np.clip(self.speed, 0, 100))
-        info.update(target=(tx, ty), angle=angle, lateral=lateral, visible=visible)
+        info.update(target=(fx, far_y), near=near, far=far, bend=bend)
         return self.wheel, self.speed, info
