@@ -277,7 +277,7 @@ def main() -> None:
         if sig is not None:
             signal.signal(sig, _quit)                # set again: the camera library may replace it
 
-    frame_no, lost_since, board_lab = 0, None, None
+    frame_no, lost_since, board_lab, off_frames = 0, None, None, 0
     step = {"phase": "wait", "until": 0.0}
     if args.steps:
         if hasattr(controller.cfg, "wheel_rate"):
@@ -326,8 +326,13 @@ def main() -> None:
                 lab = detector.road_lab.astype(float)
                 if board_lab is None:
                     board_lab = lab.copy()
-                elif abs(lab[0] - board_lab[0]) * 0.5 + abs(lab[1] - board_lab[1]) + abs(lab[2] - board_lab[2]) > 25:
-                    race.stop("Off the board")
+                else:
+                    # the board's COLOUR (not brightness: light changes across the board) must be
+                    # gone for 0.4 s in a row - one odd frame is not enough to stop the run
+                    away = abs(lab[1] - board_lab[1]) + abs(lab[2] - board_lab[2]) > 25
+                    off_frames = off_frames + 1 if away else 0
+                    if off_frames >= 10:
+                        race.stop("Off the board")
             elif race.state != "RUNNING":
                 board_lab = None
             if race.state == "RUNNING" and time.time() - race.t_start > race.seconds:
