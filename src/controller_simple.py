@@ -50,6 +50,9 @@ class ControllerConfig:
     # --- "floor" mode: steer by where the line is ON THE FLOOR (camera model), not in pixels.
     # A line 2 cm to the side then gives a small correction, not full lock.
     floor_mode: bool = True
+    wide_turn: float = 0.0      # metres: before a turn swing to the OUTSIDE, in the turn cut to the inside
+    turn_split: float = 0.15    # metres: 'soon' part / 'later' part of the line for wide_turn
+    turn_end: float = 0.35
     look_ahead: float = 0.25   # metres (simulator scale; /1.86 = real cm) to the aim point
     wheelbase: float = 0.084   # simulator scale
     max_steer_deg: float = 20.5  # full lock (run_car.py scales it with steer_span)
@@ -136,6 +139,17 @@ class Controller:
         d = np.hypot(fw, rt)
         k = int(np.argmax(d >= c.look_ahead)) if (d >= c.look_ahead).any() else len(d) - 1
         f, r = float(fw[k]), float(rt[k])
+        if c.wide_turn > 0 and len(fw) >= 3:
+            # how much the line turns soon (0-15 cm) and later (15-35 cm); + = to the right
+            hd = np.unwrap(np.arctan2(np.diff(rt), np.diff(fw)))
+            s = d[1:]
+            def turn(a, b):
+                m = (s >= a) & (s < b)
+                return float(hd[m][-1] - hd[m][0]) if m.sum() >= 2 else 0.0
+            tn, tf = turn(0.0, c.turn_split), turn(c.turn_split, c.turn_end)
+            shift = -c.wide_turn * float(np.clip((tf - tn) / np.radians(90), -1, 1))
+            r += shift                                   # left turn ahead -> aim more to the right
+            info["shift"] = shift
         curv = 2.0 * r / max(f * f + r * r, 1e-4)            # + = turn right
         ang = np.degrees(np.arctan(curv * c.wheelbase))
         target_w = 50.0 + 50.0 * float(np.clip(ang / c.max_steer_deg, -1, 1))

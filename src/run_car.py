@@ -177,6 +177,8 @@ def main() -> None:
     ap.add_argument("--controller", choices=["simple", "full"], default="simple",
                     help="simple = steer by the line in the picture (default); full = camera model + delay prediction")
     ap.add_argument("--seconds", type=float, default=None, help="race length (default 60; 240 with --steps)")
+    ap.add_argument("--wide-turn", type=float, default=0.0,
+                    help="cm: before a turn move this far to the OUTSIDE of the road, cut inside in the turn (try 3)")
     ap.add_argument("--steps", action="store_true",
                     help="careful mode: drive a short step, stop, look again (slow but the delay cannot hurt)")
     ap.add_argument("--step-drive", type=float, default=0.25, help="--steps: seconds of driving per step")
@@ -237,6 +239,7 @@ def main() -> None:
         scfg = controller_simple.ControllerConfig(max_speed=args.max_speed)
         # full lock grows with steer_span (20.5 deg measured at span 64)
         scfg.max_steer_deg = 20.5 * cfg.steer_span / 64.0
+        scfg.wide_turn = args.wide_turn / 100.0 * cfg.world_scale   # real cm -> simulator metres
         controller = controller_simple.Controller(scfg)
         print(f"Simple controller: {scfg.max_speed:.0f}% on straights, {scfg.min_speed:.0f}% in the sharpest turns, "
               f"full lock {scfg.max_steer_deg:.0f} deg (steer_span {cfg.steer_span})")
