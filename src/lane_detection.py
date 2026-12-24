@@ -79,6 +79,9 @@ class DetectorConfig:
     board_mode: bool = False
     board_fallback: bool = True     # no dashes seen: try the road-area method (False = keep the last dashes)
     board_start_angle: float = 90.0  # deg: the first dash must point roughly forward (not a piece of a crossing line)
+    board_edge_cut: bool = False    # a mark cut by the picture's left/right/bottom edge is not a dash
+                                    # (a solid line cut by the edge looks short); bottom-centre is kept
+    board_try: int = 1              # nearest start candidates tried (longest chain wins)
     board_memory: int = 10          # frames the last dashed line is kept when no dashes are seen
     board_kernel: int = 21         # marks thinner than this (work px) stand out
     board_contrast: float = 35.0   # how much darker than the board a mark must be
@@ -606,6 +609,13 @@ class LaneDetector:
         for i in range(1, n):
             if st[i, 4] < 3:
                 continue
+            if cfg.board_edge_cut:
+                bx, by, bw, bh = st[i, :4]
+                rh_ = lb.shape[0]
+                side = bx <= 1 or bx + bw >= W - 1
+                bottom_side = by + bh >= rh_ - 1 and abs(bx + bw / 2 - W / 2) > W * 0.2
+                if side:
+                    continue                        # cut by the picture edge: length unknown
             ys, xs = np.nonzero(lb == i)
             fw, rt = cam.to_ground_from(xs.astype(float), (ys + y0).astype(float), W, H)
             ok = np.isfinite(fw) & (fw > 0.02) & (fw < cfg.board_max_dist)
@@ -678,7 +688,21 @@ class LaneDetector:
                 and abs(dashes[i][2]) >= cs * float(np.hypot(dashes[i][2], dashes[i][3]))]
         if not near:
             return None
-        i0 = min(near, key=lambda i: dashes[i][0] + 2.0 * abs(dashes[i][1] - ref_r))
+        # try the few nearest candidates and keep the one that starts the LONGEST chain:
+        # a piece of a solid line cut by the picture edge looks like a dash, but it has no
+        # other dashes in line with it - the real dashed line does
+        cands = sorted(near, key=lambda i: dashes[i][0] + 2.0 * abs(dashes[i][1] - ref_r))[:cfg.board_try]
+        best = self._grow_chain(dashes, cands[0])
+        if len(best) >= 2:
+            return best                             # nearest dash has dashes in line: keep it
+        for i0 in cands[1:]:
+            ch = self._grow_chain(dashes, i0)
+            if len(ch) > len(best):
+                best = ch
+        return best
+
+    def _grow_chain(self, dashes, i0):
+        cfg = self.cfg
         chain, used = [dashes[i0]], {i0}
         dirf, dirr = dashes[i0][2], dashes[i0][3]
         cmax = np.cos(np.radians(cfg.board_turn_deg))

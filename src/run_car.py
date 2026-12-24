@@ -235,8 +235,11 @@ def main() -> None:
     if args.controller == "simple":
         import controller_simple
         scfg = controller_simple.ControllerConfig(max_speed=args.max_speed)
+        # full lock grows with steer_span (20.5 deg measured at span 64)
+        scfg.max_steer_deg = 20.5 * cfg.steer_span / 64.0
         controller = controller_simple.Controller(scfg)
-        print(f"Simple controller: {scfg.max_speed:.0f}% on straights, {scfg.min_speed:.0f}% in the sharpest turns")
+        print(f"Simple controller: {scfg.max_speed:.0f}% on straights, {scfg.min_speed:.0f}% in the sharpest turns, "
+              f"full lock {scfg.max_steer_deg:.0f} deg (steer_span {cfg.steer_span})")
     else:
         controller = Controller(ccfg)
     detector = LaneDetector(dcfg)

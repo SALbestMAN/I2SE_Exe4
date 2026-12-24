@@ -47,6 +47,12 @@ class ControllerConfig:
     slow_down: float = 17.815    # % per frame: brake quickly before a turn
     outside: float = 0.0       # before a turn, move to the OUTSIDE of the road (more room to turn);
                                # the road may be used up to the solid lines, not only the dashed line
+    # --- "floor" mode: steer by where the line is ON THE FLOOR (camera model), not in pixels.
+    # A line 2 cm to the side then gives a small correction, not full lock.
+    floor_mode: bool = True
+    look_ahead: float = 0.25   # metres (simulator scale; /1.86 = real cm) to the aim point
+    wheelbase: float = 0.084   # simulator scale
+    max_steer_deg: float = 20.5  # full lock (run_car.py scales it with steer_span)
     wheel_rate: float = 25.0   # % per frame: max steering change (one bad frame cannot swing the wheel)
 
 
@@ -76,6 +82,8 @@ class Controller:
 
         W, H = lane.work_size
         path = lane.path
+        if c.floor_mode:
+            return self._floor(lane, info)
         cx, half = c.camera_x * W, W / 2
         near_y = max(c.near_y * H, float(path[:, 1].min()))
         far_y = max(c.far_y * H, float(path[:, 1].min()))
@@ -110,4 +118,35 @@ class Controller:
         self.speed += float(np.clip(target - self.speed, -step, step))
         self.speed = float(np.clip(self.speed, 0, 100))
         info.update(target=(fx, far_y), near=near, far=far, bend=bend)
+        return self.wheel, self.speed, info
+
+    def _floor(self, lane: LaneResult, info: dict):
+        """Pure pursuit on the floor: aim at the point of the line look_ahead metres away."""
+        c = self.cfg
+        from geometry import CameraGeometry
+        cam = getattr(self, "_cam", None) or CameraGeometry()
+        self._cam = cam
+        W, H = lane.work_size
+        fw, rt = cam.to_ground_from(lane.path[:, 0], lane.path[:, 1], W, H)
+        ok = np.isfinite(fw) & np.isfinite(rt) & (fw > 0)
+        if ok.sum() < 2:
+            self.speed = max(0.0, self.speed - c.slow_down)
+            return self.wheel, self.speed, info
+        fw, rt = fw[ok], rt[ok]
+        d = np.hypot(fw, rt)
+        k = int(np.argmax(d >= c.look_ahead)) if (d >= c.look_ahead).any() else len(d) - 1
+        f, r = float(fw[k]), float(rt[k])
+        curv = 2.0 * r / max(f * f + r * r, 1e-4)            # + = turn right
+        ang = np.degrees(np.arctan(curv * c.wheelbase))
+        target_w = 50.0 + 50.0 * float(np.clip(ang / c.max_steer_deg, -1, 1))
+        self.wheel += float(np.clip(target_w - self.wheel, -c.wheel_rate, c.wheel_rate))
+        # speed: slow where the line bends (curvature of the aim) - full speed on straights
+        bend = min(1.0, abs(curv) * 0.12 / 0.7)              # ~1 at the board's tightest turn
+        target = c.max_speed - (c.max_speed - c.min_speed) * bend
+        if lane.source == "memory":
+            target = min(target, c.lost_speed)
+        step = c.speed_up if target > self.speed else c.slow_down
+        self.speed = float(np.clip(self.speed + np.clip(target - self.speed, -step, step), 0, 100))
+        u, v = cam.from_ground(np.array([f]), np.array([r]), W, H)
+        info.update(target=(float(u[0]), float(v[0])), curv=curv)
         return self.wheel, self.speed, info
