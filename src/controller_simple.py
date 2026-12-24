@@ -45,6 +45,8 @@ class ControllerConfig:
     lost_speed: float = 15.0   # % while using the remembered line
     speed_up: float = 1.0      # % per frame: accelerate gently after a turn
     slow_down: float = 17.815    # % per frame: brake quickly before a turn
+    outside: float = 0.0       # before a turn, move to the OUTSIDE of the road (more room to turn);
+                               # the road may be used up to the solid lines, not only the dashed line
     wheel_rate: float = 25.0   # % per frame: max steering change (one bad frame cannot swing the wheel)
 
 
@@ -87,7 +89,10 @@ class Controller:
             fx = end_x                                # line does not reach far: use its end
         near = (nx - cx) / half                       # -1 .. 1, + = line is to the right
         far = (fx - cx) / half
-        err = c.kp * near + c.ka * far
+        # a turn ahead (far point away from near point): aim to keep the dashed line on the
+        # inside of the turn, i.e. drive on the outer half of the road
+        turn = float(np.clip((far - near) * 2.0, -1, 1))
+        err = c.kp * (near - c.outside * turn) + c.ka * far
         # line runs out of the picture to one side = sharp turn that way
         edge = min(end_x, W - end_x) < 0.03 * W and abs(end_x - cx) > 0.3 * W
         if edge:

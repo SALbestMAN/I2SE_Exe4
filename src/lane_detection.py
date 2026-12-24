@@ -78,6 +78,7 @@ class DetectorConfig:
     # --- board mode (black lines on one colour; used by the car on the boards) ---
     board_mode: bool = False
     board_fallback: bool = True     # no dashes seen: try the road-area method (False = keep the last dashes)
+    board_start_angle: float = 90.0  # deg: the first dash must point roughly forward (not a piece of a crossing line)
     board_memory: int = 10          # frames the last dashed line is kept when no dashes are seen
     board_kernel: int = 21         # marks thinner than this (work px) stand out
     board_contrast: float = 35.0   # how much darker than the board a mark must be
@@ -671,8 +672,10 @@ class LaneDetector:
         D = np.array([d[:2] for d in dashes])
         prev = getattr(self, "prev_chain", None)
         ref_r = prev[0][1] if (prev and self.missed < cfg.hold_frames) else 0.0
+        cs = np.cos(np.radians(cfg.board_start_angle))
         near = [i for i in range(len(dashes)) if dashes[i][0] < cfg.board_start_dist
-                and abs(dashes[i][1] - ref_r) < cfg.board_start_side]
+                and abs(dashes[i][1] - ref_r) < cfg.board_start_side
+                and abs(dashes[i][2]) >= cs * float(np.hypot(dashes[i][2], dashes[i][3]))]
         if not near:
             return None
         i0 = min(near, key=lambda i: dashes[i][0] + 2.0 * abs(dashes[i][1] - ref_r))

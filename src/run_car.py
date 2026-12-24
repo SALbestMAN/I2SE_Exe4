@@ -176,7 +176,11 @@ def main() -> None:
     ap.add_argument("--max-speed", type=float, default=35, help="speed on straights in %% (default 35); turns are slower")
     ap.add_argument("--controller", choices=["simple", "full"], default="simple",
                     help="simple = steer by the line in the picture (default); full = camera model + delay prediction")
-    ap.add_argument("--seconds", type=float, default=60, help="race length (default 60)")
+    ap.add_argument("--seconds", type=float, default=None, help="race length (default 60; 240 with --steps)")
+    ap.add_argument("--steps", action="store_true",
+                    help="careful mode: drive a short step, stop, look again (slow but the delay cannot hurt)")
+    ap.add_argument("--step-drive", type=float, default=0.25, help="--steps: seconds of driving per step")
+    ap.add_argument("--step-wait", type=float, default=0.5, help="--steps: seconds standing still per step")
     ap.add_argument("--port", type=int, default=8000, help="phone page port")
     ap.add_argument("--show", action="store_true", help="also show a window on the laptop")
     ap.add_argument("--start", action="store_true", help="start driving at once (no START needed)")
@@ -195,6 +199,8 @@ def main() -> None:
         print("Is the laptop connected to the car's WiFi? Is the car on?")
         sys.exit(1)
     link = CarLink(cfg)
+    if args.seconds is None:
+        args.seconds = 240.0 if args.steps else 60.0
     race = Race(args.max_speed, args.seconds)
     if args.start:
         race.start()
@@ -266,6 +272,11 @@ def main() -> None:
             signal.signal(sig, _quit)                # set again: the camera library may replace it
 
     frame_no, lost_since, board_lab = 0, None, None
+    step = {"phase": "wait", "until": 0.0}
+    if args.steps:
+        if hasattr(controller.cfg, "wheel_rate"):
+            controller.cfg.wheel_rate = 100.0            # every step is a fresh decision
+        print(f"Careful mode: drive {args.step_drive:.2f} s, stand {args.step_wait:.2f} s, repeat")
     try:
         while not race.quit:
             frame, n, t_frame = cam.read(timeout=0.5)
@@ -277,8 +288,21 @@ def main() -> None:
             frame_no += 1
             lane = detector.detect(frame)
             wheel, speed, info = controller.update(lane)
+            if args.steps:
+                # careful mode: decide only on a picture taken while standing still, then drive a
+                # short step with that decision, stop, and wait until the video has caught up
+                now = time.time()
+                if step["phase"] == "wait" and now >= step["until"]:
+                    step.update(phase="drive", until=now + args.step_drive, wheel=wheel,
+                                speed=max(speed, 0.6 * race.max_speed))
+                elif step["phase"] == "drive" and now >= step["until"]:
+                    step.update(phase="wait", until=now + args.step_wait)
+                if step["phase"] == "drive":
+                    wheel, speed = step["wheel"], step["speed"]
+                else:
+                    wheel, speed = step.get("wheel", 50.0), 0.0
             speed = min(speed, race.max_speed)
-            if cfg.turn_power > 0 and speed > 0 and abs(wheel - 50) > 25:
+            if cfg.turn_power > 0 and speed > 0 and abs(wheel - 50) > 25:  # (speed 0 = standing still)
                 # sharp turn: the motor needs more power to keep moving (measured by car_check)
                 span = max(1, abs(cfg.throttle_max - cfg.throttle_start))
                 need = 100.0 * cfg.turn_power * min(1.0, (abs(wheel - 50) - 25) / 25) / span

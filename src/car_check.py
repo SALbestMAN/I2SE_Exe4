@@ -15,6 +15,7 @@ Steps (results are saved in car.json and used by run_car.py):
   8. Turning circle- full lock LEFT then RIGHT; film from above (or 2 coins) to measure each
   9. Top speed     - 1.5 s at the highest throttle; you measure the distance with a tape
   10. Manual drive - drive with the keyboard and record a video (W/S, A/D, SPACE, Q)
+  11. Steering range - do the wheels turn further than steer_span? (look at the front wheels)
 
 Always keep a hand near the car. Ctrl+C stops the car at any time.
 """
@@ -377,11 +378,31 @@ def step_manual(cfg: CarConfig, link: CarLink) -> None:
         cv2.destroyAllWindows()
 
 
+def step_steer_range(cfg: CarConfig, link: CarLink) -> None:
+    """Does the steering turn further than steer_span? Look at the FRONT WHEELS."""
+    print("\nPut the car on the floor (it does NOT drive) and look at the FRONT WHEELS from above.")
+    print("The wheels turn full RIGHT with different values, 2 s each. If the wheels turn further")
+    print("with a bigger value, the car can make tighter turns.")
+    sign = -1 if cfg.steer_reversed else 1
+    seen = []
+    for span in (64, 80, 96, 112, 127):
+        input(f"Press ENTER: wheels to the right with span {span} ...")
+        hold(link, cfg.steer_center + sign * span, cfg.throttle_stop, 2.0)
+        seen.append(span)
+    best = ask("Biggest value where the wheels still turned FURTHER than the one before (64/80/96/112/127):",
+               str(cfg.steer_span))
+    if best.strip().isdigit():
+        cfg.steer_span = int(best)
+        cfg.save()
+        print(f"Saved steer_span={cfg.steer_span}. Now run step 8 (turning circle) again.")
+
+
 STEPS = [("Connection", step_connection), ("Directions (car lifted)", step_directions),
          ("Dead zone (car lifted)", step_dead_zone), ("Straight trim", step_trim),
          ("Start power on the floor (automatic)", step_floor_start),
          ("Delay (automatic)", step_delay), ("Video delay (camera looks at the laptop screen)", step_video_delay), ("Turning circle", step_circle),
-         ("Top speed", step_speed), ("Manual drive + record", step_manual)]
+         ("Top speed", step_speed), ("Manual drive + record", step_manual),
+         ("Steering range (look at the wheels)", step_steer_range)]
 
 
 def main() -> None:
