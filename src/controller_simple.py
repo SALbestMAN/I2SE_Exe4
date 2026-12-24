@@ -53,6 +53,7 @@ class ControllerConfig:
     wide_turn: float = 0.0      # metres: before a turn swing to the OUTSIDE, in the turn cut to the inside
     turn_split: float = 0.15    # metres: 'soon' part / 'later' part of the line for wide_turn
     turn_end: float = 0.35
+    turn_full_deg: float = 60.0  # this much turn ahead = full shift to the outside
     look_ahead: float = 0.25   # metres (simulator scale; /1.86 = real cm) to the aim point
     wheelbase: float = 0.084   # simulator scale
     max_steer_deg: float = 20.5  # full lock (run_car.py scales it with steer_span)
@@ -146,8 +147,10 @@ class Controller:
             def turn(a, b):
                 m = (s >= a) & (s < b)
                 return float(hd[m][-1] - hd[m][0]) if m.sum() >= 2 else 0.0
-            tn, tf = turn(0.0, c.turn_split), turn(c.turn_split, c.turn_end)
-            shift = -c.wide_turn * float(np.clip((tf - tn) / np.radians(90), -1, 1))
+            # stay on the OUTSIDE of the road while the line ahead turns (bigger circle = a turn
+            # the car can actually make); back to the middle when the line is straight again
+            ahead = turn(0.0, c.turn_end)
+            shift = -c.wide_turn * float(np.clip(ahead / np.radians(c.turn_full_deg), -1, 1))
             r += shift                                   # left turn ahead -> aim more to the right
             info["shift"] = shift
         curv = 2.0 * r / max(f * f + r * r, 1e-4)            # + = turn right
