@@ -6,8 +6,8 @@
 
 The simulation is used to develop, test, and tune the driving software before and alongside the real car.
 To be useful, what works in the simulation must also work on the real car. This document describes
-what the simulation models, how it was calibrated against the real FPV videos, how close it is, and what
-still has to be measured on the real car.
+what the simulation models, how it was calibrated against the real FPV videos, and how close it is
+to the real car.
 
 The reasons for building our own simulator instead of using an existing one are given in
 `docs/sim_review.md`.
@@ -15,15 +15,15 @@ The reasons for building our own simulator instead of using an existing one are 
 ## 2. Overview
 
 ```
- Track (top-down map)  -->  Camera model  -->  FPV frame  -->  Detection + Controller (same code as the real car)
+ Track (top-down map)  -->  Camera model  -->  FPV frame  -->  Detection + Controller
           ^                                                                  |
           |                                                             Wheel, Speed
           +----------------------  Car model  <--  command delay  <---------+
 ```
 
 Every simulation step is one camera frame (25 FPS, 0.04 s). The car model runs 4 physics sub-steps
-per frame. The detection and control modules are exactly the ones used on recorded videos and on the
-real car.
+per frame. The detection is the one used on recorded videos and on the real car. The controller is the one
+used on recorded videos. The real car has its own (`control_loop.md`, section 5.3).
 
 | Module | File | Purpose |
 |--------|------|---------|
@@ -51,18 +51,20 @@ real car.
 
 ### 3.2 Control Side (how the car reacts)
 
+The simulator works in its own metres: 1 real metre is 1.86 simulator metres.
+
 | Aspect | How it is modeled | Value | Source |
 |--------|-------------------|-------|--------|
 | Motion | Kinematic bicycle model | - | Standard for small cars at low speed |
 | Commands | Wheel 0-100%, Speed 0-100%, forward only | - | Same as the real car |
-| Steering limit | Maximum wheel angle | 30 degrees | Estimate, to be measured |
-| Steering speed | Wheels turn at a limited rate | 300 deg/s | Estimate, to be measured |
-| Wheelbase | Distance between axles | 7 cm | Estimate from the car size |
-| Top speed | Speed at 100% | 1.2 m/s | Estimate, to be measured |
-| Speed response | Speed follows the command with a delay | 0.25 s | Estimate, to be measured |
-| Command delay | Time from a frame to its command reaching the car | 0-250 ms (120 ms in `--real`) | Estimate, to be measured |
-| Throttle dead zone | Below this throttle the car does not move | 12% in `--real` | Typical for toy cars, to be measured |
-| Steering trim | The car pulls slightly to one side when "straight" | 1.5 degrees in `--real` | Typical for toy cars, to be measured |
+| Steering limit | Maximum wheel angle | 20.5 degrees | **Measured** (15 December) |
+| Steering speed | Wheels turn at a limited rate | 300 deg/s | Estimate |
+| Wheelbase | Distance between axles | 8.4 cm (4.5 cm on the real car) | **Measured** |
+| Top speed | Speed at 100% | 1.36 m/s (0.73 m/s on the real car) | **Measured** |
+| Speed response | Speed follows the command with a delay | 0.25 s | Estimate |
+| Command delay | Time from a frame to its command reaching the car | 0-250 ms (120 ms in `--real`) | First estimate. The real car needs 180 ms until the effect is seen in the picture |
+| Throttle dead zone | Below this throttle the car does not move | 12% in `--real` | Typical for toy cars |
+| Steering trim | The car pulls slightly to one side when "straight" | 1.5 degrees in `--real` | Estimate. The real car pulls 1 to 2 degrees to the right |
 | Steering resolution | The UDP byte gives 128 steering steps | 128 in `--real` | Car protocol (starting-point repo) |
 
 `python src/run_sim.py --real` turns on every effect above at once.
@@ -110,9 +112,11 @@ Left: real FPV frames. Right: simulator frames. Both are processed by the same d
 ## 5. Driving Results in the Simulation
 
 60-second races with the `--real` effects (120 ms delay, noise, blur, camera look, throttle dead zone,
-steering trim and steps). Two controllers are compared:
+steering trim and steps). These races were made before the car was measured, with a steering limit of 30
+degrees and a top speed of 1.2 m/s. The benchmark with the measured car is in `training.md`. Two controllers are
+compared:
 
-* **simple** (`src/controller_simple.py`, first version): steers by the angle to a look-ahead point
+* **simple** (first version of `src/controller_simple.py`): steers by the angle to a look-ahead point
   measured in image pixels, no delay compensation.
 * **pursuit** (`src/controller.py`, default): converts the middle line to floor coordinates (metres),
   predicts where the car will be when the command arrives (delay compensation), pure pursuit, and a
@@ -139,30 +143,28 @@ The zig-zag of the simple controller came from the delay: with the delay alone t
 8.5% per frame, while noise, blur and the car quirks alone gave about 1.4%. Delay compensation removes it.
 
 The pursuit controller is smoother and about 1.6x faster on normal tracks, but it still leaves the road
-in very tight turns (the hairpins of `grand_prix` and the U-turns of the class track). Handling these
-turns is the next step.
+in very tight turns (the hairpins of `grand_prix` and the U-turns of the class track). After the
+training it no longer leaves `grand_prix`.
 
-## 6. Calibration Plan for the Real Car
+## 6. Measurements of the Real Car
 
-When the car is available, five measurements bring the simulation to the real car. Each one is a
-single value in the code.
+The car was measured with `python3 run.py check` and in races filmed from above. The values of the car are
+in `car.json`.
 
-| # | Measurement | How to measure | Where to update |
-|---|-------------|----------------|-----------------|
-| 1 | Command delay | Film a phone stopwatch with the FPV camera and compare the time in the frame with the time it is received; add the time from sending a steering command to the wheels moving (filmed with a phone at high frame rate) | `EffectsConfig.delay_ms` |
-| 2 | Turning circle | Full steering lock, slow speed, measure the circle diameter on the floor | `CarConfig.max_steer_deg` (from `wheelbase / tan(angle) = radius`) |
-| 3 | Top speed | Time the car over 2 m at 100% throttle | `CarConfig.max_speed` |
-| 4 | Throttle dead zone and trim | Increase throttle in small steps until the car moves; drive "straight" and measure the drift | `CarConfig.throttle_deadzone`, `CarConfig.steer_trim_deg` |
-| 5 | Camera height and real mat size | Ruler | `CameraConfig.height_m`, `tracks/class_mat.json` |
-
-After updating, the check in Section 4 is repeated (the `k` values must still match), and the controller
-is re-tuned in the simulation before the real races.
+| Measurement | Result | Used in the simulator |
+|-------------|--------|-----------------------|
+| Turning circle | Radius about 12 cm to the right and 18 cm to the left | 20.5 degrees at full lock, both sides |
+| Top speed | 0.73 m/s | 1.36 simulator m/s |
+| Size | 7 cm long, 4.5 cm between the axles | Wheelbase 0.084 simulator m |
+| Delay | 0.18 s from a command to its effect in the picture | Not changed: 120 ms in `--real` |
+| Pull to one side | 1 to 2 degrees to the right | Not changed: 1.5 degrees in `--real` |
 
 ## 7. Limitations
 
 - **Physics:** the kinematic model has no tire slip. At the low speeds of a toy car this is a reasonable
   assumption, but it should be checked on the real car at full speed.
-- **Car values:** the steering limit, top speed, and delay are estimates until the car is measured (Section 6).
+- **Car values:** the real car turns more to the right (26 degrees) than to the left (18). The simulated car turns
+  the same to both sides.
 - **Lighting:** reflections and shadows on the real mat are only approximated by the brightness and
   camera-look effects.
 - **Background:** above the horizon the simulator shows a plain wall. The real videos show the room and
@@ -190,7 +192,7 @@ python src/sim_drive.py --track my_track
 ```
 
 Autonomous driving in the simulator (detection + controller) is run with `src/run_sim.py`,
-described in the control loop step.
+described in `docs/control_loop.md`.
 
 ## The Simulator as a Game
 

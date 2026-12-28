@@ -1,7 +1,7 @@
 # Software Requirements Specification (SRS)
 
 **Project:** I2SE Exercise 4 - Autonomous RC Car Racing
-**Version:** 1.1
+**Version:** 1.2
 
 ## 1. Introduction
 
@@ -25,7 +25,7 @@ The goal is to complete as many laps as possible within one minute without leavi
 |------|------------|
 | FPV | First-Person View. The video from the camera mounted on the car. |
 | Wheel | Steering command, 0% to 100%. 0% = full left, 50% = straight, 100% = full right. |
-| Speed | Throttle command, 0% to 100%. 0% = stop, 100% = full forward speed. |
+| Speed | Speed command. 0% = stop, 100% = 73 cm/s, the speed measured at full throttle. The user can allow up to 130% on straights. In the recordings, -1 means rolling back. |
 | Middle line | The center line of the road (the dashed line). |
 | Road departure | The car crossing one of the outer side lines of the road. |
 | Lap | One full loop of the track, from the start line back to the start line. |
@@ -83,7 +83,7 @@ Video Input -> Road Detection -> Controller -> Car Interface (or Simulation)
 - Video and commands go over the car's WiFi, which adds delay and may drop packets.
 - The car must receive a command about 20 times per second, otherwise it stops.
 - The camera is mounted very low, so only a short part of the road is visible.
-- Reverse is used only to find a lost line again.
+- Reverse is used only to find a lost line again and to get around a corner that is too tight.
 - The solution must stay simple enough for any student to install and run (KISS).
 
 ### 2.5 Assumptions
@@ -119,10 +119,10 @@ Video Input -> Road Detection -> Controller -> Car Interface (or Simulation)
 | ID | Requirement |
 |----|-------------|
 | FR-10 | The system shall compute a Wheel command (0% - 100%) for every processed frame. |
-| FR-11 | The system shall compute a Speed command (0% - 100%) for every processed frame. |
+| FR-11 | The system shall compute a Speed command for every processed frame, never above the limit set by the user. |
 | FR-12 | The system shall increase speed on straight sections and reduce it before and during turns. |
 | FR-13 | The system shall reduce speed when the detection is uncertain, and stop driving forward when the line has not been seen for about 11 cm of driving. |
-| FR-14 | The system shall drive backward only to find a lost line again: slowly and for a short way. |
+| FR-14 | The system shall drive backward only to find a lost line again or in a corner that is too tight (FR-39): slowly and for a short way. |
 
 ### 3.4 Car Interface
 

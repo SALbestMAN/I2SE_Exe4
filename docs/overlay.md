@@ -9,18 +9,21 @@ Given a video recorded by the car's FPV camera, produce a new video that shows, 
 - the **lane center** (middle line of the road), drawn in yellow, and
 - the **controls** our system would send to the car: **Wheel** and **Speed** (no reverse).
 
-The same detection and controller code is used here, in the simulation, and on the real car.
+The same detection and controller code is used here and in the simulation. The real car uses the same detection
+and draws the same overlay while it drives, with its own controller (`control_loop.md`, section 5.3).
 
 ## 2. Usage
 
 ```bash
+python src/run_video.py demo/white/original.mp4    # a race of our car, included in the repository
 python src/run_video.py videos/7.mp4               # process a video
 python src/run_video.py videos/7.mp4 --show        # also show it live in a window
 python src/run_video.py videos/7.mp4 --debug       # also show the detected road area and lines
 python src/run_video.py videos/7.mp4 --out results # choose the output folder (default: recordings)
 ```
 
-Any video size works (tested with 848 x 478 and 1920 x 1080). The input can also be a live stream URL
+Any video size works (tested with 848 x 478, 1920 x 1080 and our own recordings, which keep only the lower half of
+the picture). The input can also be a live stream URL
 (`rtsp://...`).
 
 ## 3. Output

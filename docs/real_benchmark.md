@@ -44,6 +44,10 @@ improving the detector. Their result is the honest estimate for an unknown track
 Later fixes found with simulator labels (`training.md`) raised this to **83%** on all
 frames and **80%** on the held-out videos (median error 1.06 cm).
 
+**Final program (28 December).** After that, the detection was changed many times for our own boards. The same
+benchmark now gives **79%** on all frames and **72%** on the held-out videos (median error 1.18 cm and
+1.13 cm). It is a little weaker on these older videos. The full table is in `labels/eval_results.md`.
+
 By track type (after the first change):
 
 | Track | Error (cm, median) | Good frames |
@@ -109,8 +113,8 @@ the driving did not get worse:
   controller (no line for several frames → slow down), not from a single frame.
 - **The road area alone is weak on the mat.** When no dashes are visible (heavy blur, a junction),
   the mat result falls back to the old method, where only 43% of frames are good (vs 90% when the dashed line is used).
-- **Small dataset.** 168 labeled frames from one classroom. The numbers will be updated with
-  recordings from the real car once we have it.
+- **Small dataset.** 168 labeled frames from one classroom. The recordings of our own car
+  are not part of it.
 
 ## How to Run
 
@@ -121,7 +125,8 @@ python3 src/label_frames.py label                            # review / correct 
 python3 src/eval_real.py --save-images                       # table + worst frames in labels/worst/
 ```
 
-The table is also written to `labels/eval_results.md`.
+The table is also written to `labels/eval_results.md`. The videos are too large for the repository. Without the
+folder `videos/` the program says so and keeps the saved table.
 
 ## Authors
 

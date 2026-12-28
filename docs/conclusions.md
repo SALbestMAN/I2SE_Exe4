@@ -18,12 +18,20 @@ map, is included if nothing else is written.
 In the fastest drives the car goes over a side line in a few corners. The clean drives are slower,
 so both are listed.
 
-Two more drives, both with the warm-up lap before the clock, were also filmed from above:
+These two drives are from our demo in class, filmed from above. Both have the warm-up lap before the clock:
 
 | Board | Result | Mode | Video |
 |---|---:|---|---|
 | White | 9.64 laps | Map, 130 / 80, inside the lines | [race_white_track.mp4](../demo/race_white_track.mp4) |
 | Pink | 4.79 laps | Map + auto speed, inside the lines | [race_pink_track.mp4](../demo/race_pink_track.mp4) |
+
+## Results of the Whole Framework
+
+| Part | Result | Details |
+|---|---|---|
+| Line detection on real videos | Error below 3 cm in 79% of 168 labeled pictures, median 1.2 cm | [real_benchmark.md](real_benchmark.md) |
+| Simulator, 7 tracks not used for training | 4.88 laps per minute. 3 road departures, all on the class mat | [training.md](training.md) |
+| Real car | Up to 12.20 laps in 60 s on white and 5.97 on pink | Tables above |
 
 ## What Limits the Car
 
@@ -42,7 +50,7 @@ Two more drives, both with the warm-up lap before the clock, were also filmed fr
 
 ## Next Steps
 
-- Try the warm-up lap on every board and compare the lap counts.
+- Give the simulated car the different turning circles to the left and to the right.
 - Test on more boards, above all the dark class mat.
 
 ## Authors

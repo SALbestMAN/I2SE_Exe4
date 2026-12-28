@@ -7,12 +7,18 @@ aims, how fast it may go in a turn, how hard it brakes before a turn, and how qu
 the steering. Before training these values were set by hand. Training finds them automatically.
 The goal is the one the race is scored by: **as many laps as possible, without leaving the road**.
 
+**Where the result is used.** The trained controller drives in the simulator, in the simulator game and on
+recorded videos. The real car uses `src/controller_simple.py` with a map (`control_loop.md`, section 5.3). Its
+first values came from the same kind of training on models of the real boards
+(`training/simple_controller.json`). After that it was improved with recorded races. In each race it also
+learns by itself: how much the car pulls to one side, and the speed for each place of the track.
+
 ## Method
 
 | Item | Choice |
 |---|---|
 | What is trained | 10 parameters of the pursuit controller (table below) |
-| Where | The simulator, with the same lane detection and controller code that drives the real car |
+| Where | The simulator, with the same lane detection as on the real car, and `src/controller.py` |
 | Score (fitness) | Laps per minute − 2 × off-road events, averaged over all training tracks |
 | Training tracks | 12: oval, kidney, chicane, serpentine and 8 random tracks (5 paper, 7 mat) |
 | Race length | 30 s per track while training |
@@ -26,7 +32,7 @@ noisy. CMA-ES needs only the score. It tests a population of parameter sets arou
 best guess. It keeps the better half and moves toward them. It also learns which parameters
 change together. With 10 parameters it converges in a few hundred races.
 
-**Why domain randomization.** The real delay, steering trim and lighting are not known exactly yet.
+**Why domain randomization.** When we trained, the real delay, steering trim and lighting were not known.
 Training under a range of values gives parameters that work across that range, instead of
 parameters that only fit one simulator setting.
 
@@ -70,8 +76,45 @@ On tracks it never saw, the trained driver is 13% faster. It finished 6 of 7 tra
 leaving the road (before: 3 of 7).
 
 "Hard" condition (200 ms delay, darker room, 3° steering trim, all outside the training range):
-mean 5.37 → 7.12 laps/min, off-road 195 → 114. Better, but not safe. This shows why the real
-delay and trim must be measured on the car (see `simulation.md`, calibration plan).
+mean 5.37 → 7.12 laps/min, off-road 195 → 114. Better, but not safe. This is why we measured the delay
+and the steering of the car afterwards (see `simulation.md`, section 6).
+
+### Second Training, With the Measured Car
+
+The results above are from before we had the car. After measuring it we changed the car model in the simulator
+and trained the same 10 parameters again, this time only on models of our three real boards (two pink, one
+white; `python3 src/train.py --boards-only`). These values are used now, in `ControllerConfig` in
+`src/controller.py`:
+
+| Parameter | First training | Second training |
+|---|---:|---:|
+| `lookahead_min` | 0.117 | 0.08 |
+| `lookahead_per_ms` | 0.082 | 0.119 |
+| `lookahead_curve` | 1.22 | 1.90 |
+| `a_lat` | 2.97 | 0.8 |
+| `a_brake` | 3.0 | 2.11 |
+| `min_speed` | 20.7 | 12 |
+| `max_speed` | 100 | 93 |
+| `speed_up_rate` | 10 | 5.3 |
+| `wheel_rate` | 17.0 | 21.5 |
+| `edge_turn_speed` | 23.7 | 39.4 |
+
+The same benchmark with the final program (28 December, "real" condition):
+
+| Track | Laps/min | Off-road |
+|---|---:|---:|
+| Grand Prix (paper) | 3.53 | 0 |
+| Speedway (mat) | 5.67 | 0 |
+| Class mat (photo) | 1.45 | 3 |
+| Random 101 (paper) | 5.88 | 0 |
+| Random 102 (mat) | 5.85 | 0 |
+| Random 103 (paper) | 5.91 | 0 |
+| Random 104 (mat) | 5.89 | 0 |
+| **Mean / total** | **4.88** | **3** |
+
+The driver is slower than in the first table but leaves the road less often. The two tables cannot be compared
+directly: the measured car turns less (20.5 degrees at full lock, we had guessed 30), and the second training
+chose more careful values.
 
 ## Lane Detection: Automatic Labels, Fixes and Training
 
@@ -126,12 +169,11 @@ The same CMA-ES search was used for 14 detection thresholds (`src/train_detectio
    (7.71 → 7.43 laps/min).
 
 **Decision:** the hand-fixed detector is kept. The trained thresholds are saved in
-`training/detection_params.json` for comparison. With recordings from the real car, the real
-part of the training data will grow and the training can be repeated.
+`training/detection_params.json` for comparison.
 
 ## Limitations and Next Steps
 
-- **The class mat is still the weak track.** All 11 remaining off-road events of the "real"
+- **The class mat is still the weak track.** All remaining off-road events of the "real"
   condition are there. Looking at those moments shows the cause is the lane detection, not the
   driving parameters. At junctions and next to neighbouring roads, the road area leaks onto the
   wrong road. The class mat is also where the detector is weakest on simulator frames (42% good,
@@ -140,9 +182,8 @@ part of the training data will grow and the training can be repeated.
   fixes nor the training above solved this yet.
 - **Two parameters ended at the edge of the search range** (`a_brake` = 3.0, `speed_up_rate` = 10).
   A wider range may give a little more speed.
-- **Simulator values.** The training is only as good as the simulator's car model. After the first
-  measurements on the real car (delay, turning circle, top speed), the simulator will be
-  calibrated and the training run again.
+- **Simulator values.** The training is only as good as the simulator's car model. The simulated car turns the
+  same to both sides, the real one does not.
 
 ## How to Run
 
@@ -158,8 +199,8 @@ python3 src/train_detection.py --sim                 # detection training (needs
 ```
 
 Results are written to `training/`: `best_params.json` (the learned values), `log.csv` (one row per
-generation) and `state.json` (to resume). The learned values are copied into the defaults of
-`ControllerConfig` in `src/controller.py`, so every program uses them.
+generation) and `state.json` (to resume). The two files in the repository are from the first training. The
+values of the second one are the defaults of `ControllerConfig` in `src/controller.py`.
 
 ## Authors
 

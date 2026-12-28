@@ -6,7 +6,8 @@
 
 Drive the car autonomously using only the camera video. This document describes the control loop that
 does it: what runs every frame, how the parts connect, and how the same loop runs in the simulation,
-on recorded videos, and on the real car.
+on recorded videos, and on the real car. The loop and the line detection are the same everywhere. The step
+"Decide" is not: the real car has its own controller, see section 5.3.
 
 ## 2. The Loop
 
@@ -26,7 +27,7 @@ Every camera frame (25 times per second) the loop runs the same four steps:
 |------|--------|-------|--------|
 | 1. Sense | Video source (simulator / video file / car stream) | - | Image (BGR) |
 | 2. Perceive | `LaneDetector` (`src/lane_detection.py`) | Image | `LaneResult`: middle line points, drivable area, confidence (`road` / `memory` / `none`) |
-| 3. Decide | `Controller` (`src/controller.py`) | `LaneResult` | Wheel % (0-100), Speed % (0-100) |
+| 3. Decide | `Controller` (`src/controller.py`; real car: `src/controller_simple.py`) | `LaneResult` | Wheel % (0-100), Speed % (0-100) |
 | 4. Act | Simulator / car interface | Wheel, Speed | The car moves |
 
 On every frame the loop also draws the overlay (`src/overlay.py`) and writes one line to the CSV log.
@@ -38,9 +39,9 @@ the others.
 
 | Part | Options | Selected with |
 |------|---------|---------------|
-| Video source | Simulator, recorded video, real car (RTSP) | `run_sim.py` / `run_video.py` / car runner |
+| Video source | Simulator, recorded video, real car (RTSP) | `run_sim.py` / `run_video.py` / `run_car.py` |
 | Track (simulation) | Built-in, random, JSON file, photo of a real mat | `--track` |
-| Controller | `pursuit` (default), `simple` (first version) | `--controller` |
+| Controller (simulation) | `pursuit` (default), `simple` | `--controller` |
 | Real-world effects | Delay, noise, blur, camera look, car quirks | `--delay`, `--noise`, `--blur`, `--real` |
 
 ```python
@@ -69,7 +70,7 @@ If the road is not found, the last line is kept for a short time (`memory`), the
 
 ## 5. Controllers
 
-### 5.1 `pursuit` (default)
+### 5.1 `pursuit` (simulation and recorded videos)
 
 1. **Floor coordinates.** The middle line is converted from pixels to metres on the floor (forward,
    right), using the camera geometry (`src/geometry.py`). The same geometry is used by the simulator to
@@ -85,25 +86,40 @@ If the road is not found, the last line is kept for a short time (`memory`), the
 5. **Safety limits.** The steering change per frame is limited (one bad frame cannot jerk the car), speed
    ramps up smoothly, and the car slows down when the line is lost.
 
-### 5.2 `simple` (first version, kept for comparison)
+### 5.2 `simple`, first version
 
-Steers by the angle to a look-ahead point measured in image pixels, with proportional and damping
-terms. It has no delay compensation.
+Steered by the angle to a look-ahead point measured in image pixels, with proportional and damping
+terms. It had no delay compensation. The results in section 7 are from this version.
+
+### 5.3 The controller of the real car
+
+On the real car we started with `simple`, because it needs no measurements of the car, and developed it further.
+The file is still called `src/controller_simple.py`, but it now works on the floor like `pursuit` does:
+
+1. **Delay.** The line is moved to where the car is now, 0.18 s after the picture.
+2. **Steering.** The program tries many ways to turn the wheel and takes the one that stays best on the road.
+   It knows that the car turns less to the left than to the right.
+3. **Map.** From the second lap on, `src/track_map.py` gives the best way and the speed for each place.
+4. **Speed.** `src/speed_keeper.py` measures the real speed with the camera and adjusts the motor.
+5. **Tight corners and lost line.** The car rolls back a little (`src/tight_turn.py`, `src/speed_keeper.py`).
+
+`python3 src/run_car.py --controller full` drives the real car with `pursuit` instead.
 
 ## 6. Timing
 
 | Item | Value |
 |------|-------|
 | Camera frame rate | 25 FPS (one frame every 40 ms) |
-| Perception + control per frame | 4-7 ms (measured, Python + OpenCV) |
+| Perception + control per frame, simulation | 4-7 ms (measured, Python + OpenCV) |
 | Simulated command delay | 0-200 ms (`--delay`), 120 ms with `--real` |
+| Delay of the real car | 180 ms from a command to its effect in the picture |
 
 Processing takes about a tenth of the time between frames, so the loop always keeps up with the camera.
 
 ## 7. Results
 
 60-second races in the simulation with `--real` effects (120 ms delay, noise, blur, camera look,
-toy-car quirks):
+toy-car quirks). They were made before the car was measured. The newer results with the measured car are in `training.md`. The results of the real car are in `conclusions.md`.
 
 | Track | simple: laps / road departures | pursuit: laps / road departures |
 |-------|:---:|:---:|
@@ -118,7 +134,7 @@ toy-car quirks):
 Smoothness (kidney track): average steering change per frame 7.2% (simple) vs 1.5% (pursuit).
 
 **Open issue:** very tight turns (the hairpins of `grand_prix`, the U-turns of the class track). The car
-leaves the road there. This is addressed in the training stage.
+leaves the road there. Training solved `grand_prix` (`training.md`). The class track is still open.
 
 ## 8. Outputs of Each Run
 

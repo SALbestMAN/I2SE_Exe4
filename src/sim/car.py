@@ -8,8 +8,7 @@ The real car does not react instantly, so:
   * steering turns at a limited rate
   * speed follows the command with a short delay (time constant)
 
-The numbers below are first guesses. When we get the real car we measure its
-top speed and turning circle and update them here.
+Top speed, turning circle and wheelbase below were measured on the real car.
 """
 
 from __future__ import annotations

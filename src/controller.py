@@ -27,7 +27,8 @@ How it works (KISS, but in real units):
                          within the road we can actually see - the camera is very low)
 
 The car values (wheelbase, steering limit, top speed, delay) must match the real car.
-They are estimates until the car is measured (docs/simulation.md, section 6).
+The measured values are in docs/simulation.md, section 6. The real car itself drives with
+controller_simple.py.
 """
 
 from __future__ import annotations

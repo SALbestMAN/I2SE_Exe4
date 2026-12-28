@@ -26,12 +26,12 @@ The car stops by itself when:
 
 - STOP is pressed on the phone, SPACE or Q on the laptop, or Ctrl+C
 - no new camera frame arrives for 0.4 s (the link's watchdog sends "stop")
-- the middle line is lost for more than 1 s
+- the middle line is not seen for about 11 cm of driving. The car then rolls back to look for it, and after six
+  tries in a row the race ends
 - the race time is over (`--seconds`, default 60 s)
 - the program ends for any reason (stop is sent 10 times)
 
-The first runs use a speed limit (`--max-speed`, default 50%). The limit can also be changed
-on the phone page.
+The speed limit is set with the sliders on the page or with `--max-speed`.
 
 ## First-Day Measurements (`run.py check`)
 
@@ -46,8 +46,8 @@ on the phone page.
 | 7. Top speed | floor | Distance in 1.5 s at top throttle (tape) | Speed in m/s for the controller and simulator |
 | 8. Manual drive | floor | Keyboard driving, recorded video | New real frames for labeling and testing |
 
-After the measurements, the simulator values are updated (`simulation.md`, calibration plan).
-Then the driving parameters are trained again (`training.md`).
+The results are in `simulation.md`, section 6. After the measurements the driving parameters were trained
+again (`training.md`).
 
 ## Race Output
 
@@ -55,14 +55,14 @@ Every run is recorded in `recordings/car_<date>_<time>/`:
 
 | File | Content |
 |---|---|
-| `original.mp4` | Camera video, at the camera's frame rate |
+| `original.mp4` | Lower half of the camera video, one picture per camera frame |
 | `overlay.mp4` | The same video with the middle line and Wheel/Speed |
 | `commands.csv` | `time, frame, wheel, speed`, one row per camera frame |
 
 ## Testing Without the Car
 
 ```bash
-python3 src/run_car.py --source videos/7.mp4 --fake-car --start
+python3 src/run_car.py --source demo/white/original.mp4 --fake-car --start
 ```
 
 A recorded video replaces the camera (played at its real speed), and the commands are sent to
@@ -82,7 +82,8 @@ colour, not with "colourless", so dashes on a coloured board are accepted.
 | Pink board | 67% | 8.17 laps/min, 0 off-road |
 
 On the pink board, the line far ahead (beyond about 50 cm) is less accurate, but the car still
-drove without leaving the road. The real board will be checked on the first day.
+drove without leaving the road. On the real pink board the car drives up to 5.97 laps in 60 s
+(`conclusions.md`).
 
 ## Authors
 

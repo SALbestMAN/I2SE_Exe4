@@ -14,10 +14,10 @@ The first lap, in which the car draws the map, is included if nothing else is wr
 
 All results, also those of the clean drives, are in [docs/conclusions.md](docs/conclusions.md).
 
-## Demo Videos
+## Demo in Class
 
-Two races of 60 seconds on the real car. Left: the car, filmed from above. Right: the control page at the same
-moment, with the camera of the car, Wheel and Speed. The videos have no sound. Click a picture to open the video.
+We showed the car in class and filmed it: two races of 60 seconds. Left: the car, filmed from above. Right: the
+control page at the same moment, with the camera of the car, Wheel and Speed. The videos have no sound. Click a picture to open the video.
 
 | White board, 9.64 laps | Pink board, 4.79 laps |
 |---|---|
@@ -120,8 +120,11 @@ Every race is saved in `recordings/car_<date>_<time>/`:
 |---|---|
 | `original.mp4` | Camera video |
 | `overlay.mp4` | The same video with the middle line, Wheel and Speed |
-| `commands.csv` | `time, frame, wheel, speed`, one row for each picture |
+| `commands.csv` | `time, frame, wheel, speed`, one row for each picture. Wheel: 0 = left, 50 = straight, 100 = right |
 | `debug.csv`, `run.json` | More values for finding problems, settings and laps of the race |
+
+Speed is in percent of 73 cm/s, the speed we measured at full throttle. The sliders go up to 130, so on a straight
+the car can ask for a little more than 100. `-1` means that the car is rolling back.
 
 ## Documentation
 

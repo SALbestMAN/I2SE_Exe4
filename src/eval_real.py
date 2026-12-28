@@ -110,6 +110,12 @@ def main() -> None:
     if not frames:
         raise SystemExit("No labeled frames. Run:  python src/label_frames.py label")
 
+    missing = sorted({fr["video"] for fr in frames if not os.path.exists(fr["video"])})
+    if missing:                                      # never replace the saved results with an empty table
+        raise SystemExit("These videos are needed, but they are too large for the repository:\n  "
+                         + "\n  ".join(missing)
+                         + "\nThe results of the last run are in labels/eval_results.md.")
+
     cam = CameraGeometry()
     rows = []
     for fr in frames:

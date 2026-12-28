@@ -60,18 +60,20 @@ def main() -> None:
     frame_i, t_proc = 0, 0.0
     while True:
         ok, frame = cap.read()
-        frame = full_frame(frame)
         if not ok:
             break
+        picture = frame
+        frame = full_frame(picture)          # our own recordings are half pictures
+        top = frame.shape[0] - picture.shape[0]
         t0 = time.perf_counter()
         lane = detector.detect(frame)
         wheel, speed, info = controller.update(lane)
         t_proc += time.perf_counter() - t0
 
         log.writerow([f"{frame_i / fps:.3f}", frame_i, f"{wheel:.1f}", f"{speed:.1f}"])
-        vis = draw_overlay(frame, lane, wheel, speed, info, debug=args.debug)
+        vis = draw_overlay(frame, lane, wheel, speed, info, debug=args.debug, crop_top=top)
         writer.write(vis)
-        original.write(frame)
+        original.write(picture)
         if args.show:
             cv2.imshow("overlay (q to quit)", vis)
             if cv2.waitKey(1) & 0xFF == ord("q"):
