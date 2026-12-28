@@ -23,6 +23,7 @@ They use only Python, OpenCV and NumPy. The folder `tests/` contains:
 | `test_track_map.py` | Empty at START, closed after one lap, length within 10 cm, place kept without a line, best way inside the road, a bad drawing is not used, automatic gears | FR-35, FR-36, FR-37, FR-40, FR-41 |
 | `test_race.py` | Clock, laps, lap times, warm-up lap, saved settings | FR-29, FR-37, FR-38 |
 | `test_tight_turn.py` | Rolls back only in a corner that is too tight, never too long or too often | FR-39 |
+| `test_game.py` | The simulator game: a race ends and is saved, keys drive the car, pause, the page gets its files and nothing outside its folder | - |
 | `test_lap.py` | One lap in the simulator in less than 60 s without leaving the road | FR-3, NFR-4 |
 | `test_whole_program.py` | The real program with a video as camera: three recordings that belong together, end of the race, bad pictures | FR-2, FR-17, FR-26, FR-27 |
 

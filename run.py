@@ -5,7 +5,8 @@ One entry point for the whole project.
     python3 run.py car                race with the real car (opens the control window)
     python3 run.py car --max-speed 40 ... with a speed limit
     python3 run.py check              first day: connection check and car measurements
-    python3 run.py sim                self-driving car in the simulator
+    python3 run.py simulator          the simulator as a game in the browser: six worlds, menu, sound
+    python3 run.py sim                self-driving car in the simulator (simple window)
     python3 run.py sim class_mat mat  ... on a chosen track and track style
     python3 run.py video videos/7.mp4 middle line + Wheel/Speed overlay on a recorded video
     python3 run.py drive              drive the simulator car yourself (keyboard)
@@ -84,6 +85,10 @@ def cmd_sim(args: list[str]) -> int:
     return script("run_sim.py", "--track", track, "--style", style, "--real", *args[2:])
 
 
+def cmd_game(args: list[str]) -> int:
+    return script("run_game.py", *args)
+
+
 def cmd_video(args: list[str]) -> int:
     video = args[0] if args else pick_video()
     if not video:
@@ -127,7 +132,8 @@ def cmd_test(args: list[str]) -> int:
 COMMANDS = {
     "car": (cmd_car, "RACE with the real car (opens the control window)"),
     "check": (cmd_check, "First day with the car: connection check and measurements"),
-    "sim": (cmd_sim, "Self-driving car in the simulator"),
+    "simulator": (cmd_game, "The simulator as a game in the browser (six worlds)"),
+    "sim": (cmd_sim, "Self-driving car in the simulator (simple window)"),
     "video": (cmd_video, "Overlay (middle line + Wheel/Speed) on a recorded video"),
     "drive": (cmd_drive, "Drive the simulator car yourself (keyboard)"),
     "benchmark": (cmd_benchmark, "Score the driver on the simulator test tracks"),

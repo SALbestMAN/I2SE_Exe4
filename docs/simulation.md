@@ -192,6 +192,34 @@ python src/sim_drive.py --track my_track
 Autonomous driving in the simulator (detection + controller) is run with `src/run_sim.py`,
 described in the control loop step.
 
+## The Simulator as a Game
+
+`python3 run.py simulator` starts `src/run_game.py` and opens the page in `game/`.
+
+| Part | Job |
+|---|---|
+| `src/run_game.py` | Runs the simulator, the line detection and `src/controller.py` 25 times a second. Sends the place of the car to the page, saves the videos and the CSV |
+| `game/menu.js`, `game/race.js` | Menus, race screen, keys |
+| `game/engine.js`, `game/worlds/` | Draws the 3D world around the track |
+| `src/hand_drive.py` | Driving with the keys: easy, normal or hard steering |
+| `game/audio.js`, `game/music.js` | Sounds, volumes, and one song for the menu and for every world |
+
+- **The page only draws.** The worlds, the arrows and the sounds do not change how the car drives. The detection
+  works on the picture of the board, which is shown in the small window "What the car sees".
+- **Car eye** (`C`) shows the world from the camera on the roof. The yellow line is the middle line that the
+  detection found in the board picture, drawn at the same place on the road of the world.
+- **Driving by hand** does not use the toy-car model, because it has a delay and is too fast for keys. The keys
+  move the car like in a racing game. On *normal* the car turns only a part of a corner and the person steers
+  the rest. We tested it with a program that presses the keys 0.25 s late, like a person: it drives a lap
+  without leaving the road.
+- **Tracks:** Jade Valley uses `kidney`, Neon District `serpentine`, Red Canyon `speedway`, Frost Peak
+  `grand_prix`, Babel Sky `chicane` and Sakura Garden `oval`.
+- **Why not the photo tracks:** in the simulator the car left `pink4` 16 times in 60 seconds, because the corners
+  are tighter than the simulated car can turn. The real car uses the map and rolls back there.
+- **Picture quality:** the page lowers the number of dots by itself when the computer is too slow. The garage has
+  the choice "Light" for older computers.
+- The libraries and models of other people are listed in `game/CREDITS.md`.
+
 ## Authors
 
 **Solution & Implementation:**

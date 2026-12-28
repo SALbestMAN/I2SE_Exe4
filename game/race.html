@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Race</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+</head><body class="race">
+<div id="view" aria-label="The race"></div>
+<div id="hud" hidden>
+ <section class="box laps"><div class="row"><b class="ac" id="lap">Lap 1</b><span id="lapT">0.00</span></div><ul id="times"></ul></section>
+ <section class="box clock"><div><b id="time">0.0</b><span id="len">of 60 s</span></div><div class="bar"><i id="bar"></i></div></section>
+ <div class="top"><button type="button" id="bEye"><kbd>C</kbd> Car eye</button><button type="button" id="bCam"><kbd>V</kbd> Camera</button><button type="button" id="bSnd"><kbd>N</kbd> Sound</button><button type="button" id="bOut">Menu</button></div>
+ <section class="box map"><svg id="map" width="170" height="124" viewBox="0 0 170 124" role="img" aria-label="Track with the car on it"><path id="mp" fill="none" stroke="#f4f6f8" stroke-width="9" stroke-linejoin="round"></path><circle id="dot" r="9" stroke="#0d1117" stroke-width="3"></circle></svg><p id="wname"></p></section>
+ <figure class="box pip" id="pip"><img id="cam" alt="Road from the car camera with the middle line marked"><figcaption>What the car sees</figcaption></figure>
+ <p class="box keys" id="keys"></p>
+ <div class="wheel"><svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="65" fill="#0d1117" fill-opacity=".86"></circle><g id="wh"><circle cx="66" cy="66" r="46" fill="none" stroke="#f4f6f8" stroke-width="9"></circle><path d="M24 62H52M80 62H108M66 80V108" stroke="#f4f6f8" stroke-width="9"></path><circle cx="66" cy="66" r="15" fill="#f4f6f8"></circle><path class="acs" d="M66 15V26" stroke-width="11"></path></g></svg><span class="box" id="whT">Wheel 50%</span></div>
+ <div class="dial" id="dial"></div>
+ <div id="arrow" hidden><svg width="150" height="120" viewBox="0 0 150 120" aria-hidden="true"><g id="arg"><path d="M75 112V34M75 20L54 50M75 20L96 50" fill="none" stroke="#0d1117" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"></path><path d="M75 112V34M75 20L54 50M75 20L96 50" fill="none" stroke="#4dff72" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"></path></g></svg></div>
+ <div id="eyeBox" hidden><i></i><i></i><i></i><i></i><p>Car eye: the yellow line is the middle line the car found</p></div>
+ <div id="big" aria-live="assertive"></div>
+</div>
+<div id="paused" hidden><h2>Paused</h2><button type="button" id="pGo" class="main">Continue</button><button type="button" id="pRe">Restart</button><button type="button" id="pSnd">Sound</button><button type="button" id="pOut">Menu</button></div>
+<section id="result" hidden></section>
+<div id="load"><img id="lpic" alt=""><div><h1 id="lname"></h1><p id="ltext">Loading</p><div class="bar"><i id="lbar"></i></div></div></div>
+<script type="module" src="race.js"></script>
+</body></html>

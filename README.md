@@ -30,7 +30,25 @@ The first start installs OpenCV and NumPy into a local folder and needs internet
 4. Choose the board colour and the speed in the window that opens. The same page works on a phone.
 5. Put the car on the dashed line and press **Start**.
 
-No car at hand? `python3 run.py sim` shows the simulator, and `python3 run.py test` runs the automatic tests.
+No car at hand? `python3 run.py simulator` opens the simulator as a game, and `python3 run.py test` runs the
+automatic tests.
+
+## Simulator Game
+
+`python3 run.py simulator` opens a page with six 3D worlds. The car on the screen is driven by the same line
+detection as the real car, in our own simulator. You can also drive it yourself.
+
+| Key | Action |
+|---|---|
+| `C` | Car eye: the world from the camera of the car, with the line it found |
+| `V` | Next camera |
+| `M` | You drive / the car drives |
+| `W` `A` `S` `D` | Drive |
+| `Space`, `R` | Pause, restart |
+| `N` | Sound: volume of the music, the world, the car and the signals |
+
+More about it is in [docs/simulation.md](docs/simulation.md). The small window without the game is still there:
+`python3 run.py sim`.
 
 ## How It Works
 
