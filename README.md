@@ -3,6 +3,30 @@
 A small WiFi car drives around a track by itself. It uses only its own camera, and nobody touches the controls.
 The goal is as many laps as possible in 60 seconds without leaving the road.
 
+## Problem
+
+The car has only one sensor: a small camera a few centimetres above the floor. From its video the program must
+find the dashed middle line and decide, 25 times a second, how to steer (Wheel) and how fast to drive (Speed).
+This is difficult for three reasons:
+
+- The camera is so low that it sees only a short piece of the road. In a sharp corner the line leaves the picture.
+- The video and the commands go over WiFi. A command is visible in the picture only after 0.18 seconds.
+- The track is not known before the race.
+
+## Scope
+
+| Part of the project | Not part of the project |
+|---|---|
+| Finding the middle line in the video, on white and pink boards | Other cars or obstacles on the track |
+| Driving the real car for 60 seconds without human control | Driving on real streets |
+| A simulator for developing, training and testing | Changes to the car or extra sensors |
+| Overlay video, original video and CSV file of every race | Tracks without a dashed middle line |
+| A control page for the computer and the phone | Driving backward, except to find a lost line or in a corner that is too tight |
+
+The full list of requirements is in [docs/SRS.md](docs/SRS.md).
+
+## Results
+
 | Board | Best result in 60 s |
 |---|---:|
 | White, long | 12.20 laps |
