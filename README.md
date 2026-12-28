@@ -1,3 +1,8 @@
+<p align="right">
+  <img src="https://github.com/user-attachments/assets/ddbb6961-2f80-4a1b-a36d-208701f05dec" width="170"/>
+</p>
+
+
 # I2SE Exercise 4 - Autonomous RC Car Racing
 
 A small WiFi car drives around a track by itself. It uses only its own camera, and nobody touches the controls.
