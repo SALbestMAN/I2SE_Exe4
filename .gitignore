@@ -6,3 +6,9 @@ venv/
 .DS_Store
 labels/frames/
 labels/worst/
+settings.json
+.venv/
+backup_*.zip
+Archive.zip
+*.bak
+_not_for_github/

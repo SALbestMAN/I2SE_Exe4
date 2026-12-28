@@ -26,7 +26,7 @@ import os
 import cv2
 import numpy as np
 
-from geometry import CameraGeometry
+from geometry import CameraGeometry, full_frame
 from lane_detection import LaneDetector
 
 LABELS_FILE = os.path.join("labels", "labels.json")
@@ -48,6 +48,7 @@ def detect_with_context(video, frame_idx):
     res, frame = None, None
     for _ in range(start, frame_idx + 1):
         ok, frame = cap.read()
+        frame = full_frame(frame)
         if not ok:
             break
         res = det.detect(frame)

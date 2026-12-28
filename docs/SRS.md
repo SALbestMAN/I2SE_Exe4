@@ -1,7 +1,7 @@
 # Software Requirements Specification (SRS)
 
 **Project:** I2SE Exercise 4 - Autonomous RC Car Racing
-**Version:** 1.0
+**Version:** 1.1
 
 ## 1. Introduction
 
@@ -83,7 +83,7 @@ Video Input -> Road Detection -> Controller -> Car Interface (or Simulation)
 - Video and commands go over the car's WiFi, which adds delay and may drop packets.
 - The car must receive a command about 20 times per second, otherwise it stops.
 - The camera is mounted very low, so only a short part of the road is visible.
-- No reverse driving is required.
+- Reverse is used only to find a lost line again.
 - The solution must stay simple enough for any student to install and run (KISS).
 
 ### 2.5 Assumptions
@@ -121,8 +121,8 @@ Video Input -> Road Detection -> Controller -> Car Interface (or Simulation)
 | FR-10 | The system shall compute a Wheel command (0% - 100%) for every processed frame. |
 | FR-11 | The system shall compute a Speed command (0% - 100%) for every processed frame. |
 | FR-12 | The system shall increase speed on straight sections and reduce it before and during turns. |
-| FR-13 | The system shall reduce speed when the detection is uncertain, and stop the car when the road is lost for more than 0.5 seconds. |
-| FR-14 | The system shall never command reverse. |
+| FR-13 | The system shall reduce speed when the detection is uncertain, and stop driving forward when the line has not been seen for about 11 cm of driving. |
+| FR-14 | The system shall drive backward only to find a lost line again: slowly and for a short way. |
 
 ### 3.4 Car Interface
 
@@ -168,6 +168,18 @@ Video Input -> Road Detection -> Controller -> Car Interface (or Simulation)
 | FR-32 | The system shall measure lap time, laps per minute, and number of road departures in the simulation. |
 | FR-33 | The system shall measure detection accuracy on labeled frames from real videos. |
 | FR-34 | The system shall support automatic tuning of controller parameters in the simulation. |
+
+### 3.9 Map and Race
+
+| ID | Requirement |
+|----|-------------|
+| FR-35 | The system shall draw a map of the track during the first lap and use it in the following laps. |
+| FR-36 | No track shall be stored in the program. Every START shall begin with an empty map. |
+| FR-37 | The system shall count laps and measure lap times without any mark on the track. |
+| FR-38 | With the warm-up lap switched on, the race time and the lap count shall start when the map is ready, without stopping the car. |
+| FR-39 | The user shall be able to choose "Stay inside": the car drives slower in corners and rolls back a little where a corner is tighter than it can turn. |
+| FR-40 | On a very wide road the system shall check the drawing of the track while driving, and draw it again when it does not fit. |
+| FR-41 | In the mode "Map + auto speed" on a very wide road, the system shall drive faster after every clean lap and slower after a lap that was not clean. |
 
 ## 4. Non-Functional Requirements
 

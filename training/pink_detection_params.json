@@ -6,13 +6,14 @@
  "board_mode": true,
  "board_kernel": 17,
  "board_contrast": 37.05465708602948,
- "board_dash_min": 0.011577704352586926,
- "board_dash_max": 0.13,
+ "board_dash_min": 0.015,
+ "board_dash_max": 0.2,
  "board_dash_width": 0.05,
- "board_start_dist": 0.27000693353057603,
- "board_start_side": 0.14,
- "board_link_max": 0.16,
- "board_turn_deg": 40.19765458989441,
+ "board_start_dist": 0.42,
+ "board_start_side": 0.16,
+ "board_link_max": 0.24,
+ "board_turn_deg": 45,
  "board_min_gap": 0.008,
- "board_max_dist": 0.7615134258377244
+ "board_max_dist": 0.9,
+ "board_jump": 0.0
 }

@@ -26,6 +26,7 @@ class CarConfig:
     wheelbase: float = 0.084       # m, distance between front and rear axle
     width: float = 0.065           # m
     max_steer_deg: float = 20.5    # full lock
+    max_steer_left_deg: float = 0.0   # 0 = same as max_steer_deg
     steer_rate_deg: float = 300.0  # how fast the wheels can turn (deg/s)
     max_speed: float = 1.36        # m/s at Speed = 100%  (0.73 m/s real x 1.86)
     speed_tau: float = 0.25        # s, how fast the speed follows the command
@@ -57,7 +58,8 @@ class Car:
         if c.throttle_deadzone:
             dz = c.throttle_deadzone
             speed = 0.0 if speed <= dz else (speed - dz) / (100 - dz) * 100
-        target_steer = math.radians((wheel - 50) / 50 * c.max_steer_deg + c.steer_trim_deg)
+        lock = c.max_steer_left_deg if (wheel < 50 and c.max_steer_left_deg) else c.max_steer_deg
+        target_steer = math.radians((wheel - 50) / 50 * lock + c.steer_trim_deg)
         max_d = math.radians(c.steer_rate_deg) * dt
         self.steer += max(-max_d, min(max_d, target_steer - self.steer))
         target_v = speed / 100 * c.max_speed

@@ -2,7 +2,7 @@
 One entry point for the whole project.
 
     python3 run.py                    menu: pick what to run by number
-    python3 run.py car                race with the real car (phone page: START / STOP)
+    python3 run.py car                race with the real car (opens the control window)
     python3 run.py car --max-speed 40 ... with a speed limit
     python3 run.py check              first day: connection check and car measurements
     python3 run.py sim                self-driving car in the simulator
@@ -12,6 +12,7 @@ One entry point for the whole project.
     python3 run.py benchmark          score the driver on the test tracks
     python3 run.py eval               score the lane detection on the labeled real frames
     python3 run.py train              train the driving parameters in the simulator
+    python3 run.py test               automatic tests (about one minute, no car needed)
 
 The first run installs what it needs (OpenCV and NumPy) into a local folder `.venv`,
 so nothing has to be set up by hand and nothing is installed system-wide.
@@ -119,14 +120,19 @@ def cmd_eval(args: list[str]) -> int:
     return script("eval_real.py", *args)
 
 
+def cmd_test(args: list[str]) -> int:
+    return subprocess.call([sys.executable, "-m", "unittest", "discover", "-s", "tests", *args], cwd=ROOT)
+
+
 COMMANDS = {
-    "car": (cmd_car, "RACE with the real car (phone page with START / STOP)"),
+    "car": (cmd_car, "RACE with the real car (opens the control window)"),
     "check": (cmd_check, "First day with the car: connection check and measurements"),
     "sim": (cmd_sim, "Self-driving car in the simulator"),
     "video": (cmd_video, "Overlay (middle line + Wheel/Speed) on a recorded video"),
     "drive": (cmd_drive, "Drive the simulator car yourself (keyboard)"),
     "benchmark": (cmd_benchmark, "Score the driver on the simulator test tracks"),
     "eval": (cmd_eval, "Score the lane detection on the labeled real frames"),
+    "test": (cmd_test, "Automatic tests (about one minute, no car needed)"),
     "train": (cmd_train, "Train the driving parameters in the simulator (about 1.5 hours)"),
 }
 

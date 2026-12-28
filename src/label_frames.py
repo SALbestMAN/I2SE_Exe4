@@ -45,6 +45,8 @@ import os
 import cv2
 import numpy as np
 
+from geometry import full_frame
+
 LABEL_DIR = os.environ.get("LABEL_DIR", "labels")   # e.g. LABEL_DIR=labels_pink for another set
 FRAMES_DIR = os.path.join(LABEL_DIR, "frames")
 LABELS_FILE = os.path.join(LABEL_DIR, "labels.json")
@@ -87,6 +89,7 @@ def extract(video_dir: str, per_video: int, skip_start: float) -> None:
         for i in idxs:
             cap.set(cv2.CAP_PROP_POS_FRAMES, int(i))
             ok, frame = cap.read()
+            frame = full_frame(frame)
             if not ok:
                 continue
             img = os.path.join(FRAMES_DIR, f"{name}_{i:05d}.jpg")
@@ -102,6 +105,22 @@ def extract(video_dir: str, per_video: int, skip_start: float) -> None:
 
 
 # ----------------------------------------------------------------------------
+def _board_config():
+    """The same detector the car uses (board mode + trained settings; LABEL_TRACK=white adds the
+    colour filter for white paper)."""
+    from dataclasses import replace
+    from lane_detection import DetectorConfig
+    cfg = DetectorConfig(road_width_m=0.22, road_width_tol=1.2, dash_max_elong=6.5, dash_min_elong=1.4,
+                         board_mode=True)
+    trained = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "training", "pink_detection_params.json")
+    if os.path.exists(trained):
+        cfg = replace(cfg, **{k: v for k, v in json.load(open(trained)).items() if hasattr(cfg, k)})
+    if os.environ.get("LABEL_TRACK") == "white":
+        cfg = replace(cfg, board_max_sat=60)
+    return cfg
+
+
 def prelabel(n_points: int = 6) -> None:
     """Run the detector on every frame that is not labeled yet and store its line as a suggestion."""
     from lane_detection import LaneDetector
@@ -111,9 +130,10 @@ def prelabel(n_points: int = 6) -> None:
         cap = cv2.VideoCapture(fr["video"])
         start = max(0, fr["frame"] - 15)                 # let the detector "drive" up to the frame
         cap.set(cv2.CAP_PROP_POS_FRAMES, start)
-        det, res, frame = LaneDetector(), None, None
+        det, res, frame = LaneDetector(_board_config()), None, None
         for _ in range(start, fr["frame"] + 1):
             ok, frame = cap.read()
+            frame = full_frame(frame)
             if not ok:
                 break
             res = det.detect(frame)

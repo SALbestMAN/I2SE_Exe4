@@ -25,6 +25,8 @@ from dataclasses import asdict, dataclass, fields
 
 import cv2
 
+from geometry import full_frame
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAR_JSON = os.path.join(ROOT, "car.json")
 
@@ -47,6 +49,8 @@ class CarConfig:
     video_delay_s: float = 0.0        # camera + WiFi only (screen flash test; 0 = not measured)
     turn_radius_m: float = 0.0        # measured by car_check.py (0 = not measured yet); average of both sides
     turn_radius_left_m: float = 0.0   # full lock to the left
+    steer_span_left: int = 0          # 0 = same as steer_span (some cars turn less to one side)
+    steer_span_right: int = 0
     turn_radius_right_m: float = 0.0  # full lock to the right
     turn_power: int = 0               # extra power (above throttle_start) a full turn needs
     speed_ms_at_max: float = 0.0      # measured by car_check.py (0 = not measured yet), real m/s
@@ -100,7 +104,13 @@ class CarLink:
         x = (max(0.0, min(100.0, wheel)) - 50.0) / 50.0          # -1 left .. +1 right
         if c.steer_reversed:
             x = -x
-        return int(round(c.steer_center + x * c.steer_span))
+        span = c.steer_span
+        side_left = (x < 0) != c.steer_reversed                    # wheel < 50 = left
+        if side_left and c.steer_span_left:
+            span = c.steer_span_left
+        if not side_left and c.steer_span_right:
+            span = c.steer_span_right
+        return int(max(0, min(255, round(c.steer_center + x * span))))
 
     def throttle_byte(self, speed: float) -> int:
         c = self.cfg
@@ -169,10 +179,14 @@ class CameraStream:
     def __init__(self, source: str):
         if source.startswith("rtsp"):
             os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS",
-                                  "rtsp_transport;udp|fflags;nobuffer|flags;low_delay|max_delay;0")
+                                  "rtsp_transport;udp|fflags;nobuffer|flags;low_delay|max_delay;0|reorder_queue_size;0")
         self.source = source
         self.is_file = not source.startswith("rtsp")
-        self.cap = cv2.VideoCapture(source, cv2.CAP_FFMPEG) if source.startswith("rtsp") else cv2.VideoCapture(source)
+        # one decoding thread: every extra thread keeps one more old picture (more delay)
+        self.cap = (cv2.VideoCapture(source, cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 1,
+                                                         cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 6000,
+                                                         cv2.CAP_PROP_READ_TIMEOUT_MSEC, 5000])
+                    if source.startswith("rtsp") else cv2.VideoCapture(source))
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         if not self.cap.isOpened():
             raise ConnectionError(f"Cannot open the video: {source}")
@@ -200,10 +214,13 @@ class CameraStream:
             if self.is_file:                                      # play a file at its real speed
                 t_next += 1.0 / self.fps
                 time.sleep(max(0.0, t_next - time.time()))
+            if self.is_file:
+                frame = full_frame(frame)                         # a cropped recording
             with self._cond:
                 self._frame, self._time = frame, time.time()
                 self._count += 1
                 self._cond.notify_all()
+        self.cap.release()                                        # only here: never while reading
 
     def read(self, timeout: float = 1.0):
         """Wait for a frame newer than the last one returned. Returns (frame, number, time)
@@ -216,7 +233,10 @@ class CameraStream:
             self._last_read = self._count
             return self._frame, self._count, self._time
 
+    def leave(self) -> None:
+        """Give this connection up without waiting; its thread closes it."""
+        self._running = False
+
     def close(self) -> None:
         self._running = False
         self._thread.join(timeout=1)
-        self.cap.release()

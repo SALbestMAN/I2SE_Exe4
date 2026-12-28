@@ -21,6 +21,7 @@ import time
 import cv2
 
 from controller import Controller, ControllerConfig
+from geometry import full_frame
 from lane_detection import LaneDetector
 from overlay import draw_overlay
 
@@ -59,6 +60,7 @@ def main() -> None:
     frame_i, t_proc = 0, 0.0
     while True:
         ok, frame = cap.read()
+        frame = full_frame(frame)
         if not ok:
             break
         t0 = time.perf_counter()

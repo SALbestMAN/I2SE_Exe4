@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amazing Race</title>
+<style>
+/* No web fonts and no outside files: the car's WiFi has no internet. */
+:root{
+  --floor:#dfe2e4; --panel:#fbfcfc; --ink:#15181b; --soft:#5b636a; --hair:#cfd4d8;
+  --board:#ffffff; --line:#15181b; --car:#f2a413; --go:#157a43; --stop:#c5281f;
+}
+body[data-track=pink]{--board:#ea92b0}
+body[data-track=black]{--board:#24282c; --line:#f4f5f5}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--floor);color:var(--ink);
+  font:500 15px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #2f6fde;outline-offset:2px}
+h1,h2{margin:0;font-weight:600}
+h2{font-size:15px}
+
+header{display:flex;align-items:center;gap:16px;padding:14px 20px}
+h1{font-size:20px}
+.link{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.link i{width:10px;height:10px;border-radius:50%;background:var(--car)}
+.link.on i{background:var(--go)}
+header .quit{margin-left:auto;background:none;border:1px solid #aeb5ba;border-radius:8px;padding:6px 14px}
+header .quit:hover{background:#d2d6d9}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:0 20px 20px;align-items:start}
+.left,.right{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.panel{background:var(--panel);border-radius:12px;padding:18px}
+
+.view{position:relative;aspect-ratio:1280/360;background:#0d0f11;border-radius:12px;overflow:hidden}
+.view img{width:100%;height:100%;display:block;object-fit:cover}
+.wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#e6e9eb;background:#0d0f11;padding:16px}
+.wait b{font-size:19px;font-weight:600}
+.wait span{color:#a3abb1;max-width:44ch;margin:6px auto 0}
+
+/* The race time is a piece of the track: the car drives along the dashed line. */
+.road{position:relative;height:64px;border-radius:10px;background:var(--board);overflow:hidden;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.10);transition:background .25s}
+.road:before,.road:after{content:"";position:absolute;left:0;right:0;height:4px;background:var(--line)}
+.road:before{top:7px}.road:after{bottom:7px}
+.dash{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;
+  background:repeating-linear-gradient(90deg,var(--line) 0 18px,transparent 18px 32px)}
+.car{position:absolute;top:50%;left:0;width:44px;height:24px;margin-top:-12px;border-radius:7px;background:var(--car);
+  box-shadow:0 0 0 2px var(--ink);transition:left .12s linear}
+.car:after{content:"";position:absolute;right:9px;top:4px;bottom:4px;width:10px;border-radius:3px;background:var(--ink)}
+
+.clock{display:flex;align-items:baseline;gap:14px;margin-bottom:12px}
+.clock b{font-size:52px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.clock .of{color:var(--soft);font-variant-numeric:tabular-nums}
+.laps{margin-left:auto;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.laps b{color:var(--ink)}
+.say{margin:0 0 10px;color:var(--soft);min-height:1.4em}
+
+.buttons{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:16px}
+.buttons button{border:0;border-radius:12px;color:#fff;font-size:24px;font-weight:600;padding:20px 0}
+#go:enabled{background:var(--go)}#go:hover:enabled{background:#0f6335}
+#stop:enabled{background:var(--stop)}#stop:hover:enabled{background:#a31f17}
+.buttons button:disabled{background:#d3d8db;color:#717a81;cursor:default}
+.hint{color:var(--soft);margin:10px 0 0;font-size:14px}
+
+.now{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px}
+.now div{display:flex;flex-direction:column}
+.now span{color:var(--soft);font-size:14px}
+.now b{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+
+.tracks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.tracks button{border:0;background:none;padding:0;text-align:center}
+.tracks i{display:block;height:52px;border-radius:9px;margin-bottom:6px;position:relative;background:var(--c);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}
+.tracks i:before{content:"";position:absolute;inset:9px 0;border:solid var(--l);border-width:3px 0}
+.tracks i:after{content:"";position:absolute;left:6px;right:6px;top:50%;height:3px;margin-top:-1.5px;
+  background:repeating-linear-gradient(90deg,var(--l) 0 9px,transparent 9px 16px)}
+.tracks [aria-pressed=true] i{box-shadow:0 0 0 2px var(--panel),0 0 0 5px var(--ink)}
+.tracks [aria-pressed=true]{font-weight:600}
+
+.pick{display:flex;gap:4px;background:#e6e9eb;border-radius:10px;padding:4px;margin-top:12px}
+.pick button{flex:1;min-width:0;border:0;background:none;border-radius:7px;padding:8px 0}
+.pick button:hover:enabled{background:#d8dcdf}
+.pick [aria-pressed=true],.pick [aria-pressed=true]:hover:enabled{background:var(--ink);color:#fff}
+.pick small{display:block;font-size:13px;opacity:.75;font-variant-numeric:tabular-nums}
+#modes button{flex:1 1 auto;padding:8px 10px}
+#map{display:block;width:100%;max-height:230px;margin-top:12px}
+#map[hidden]{display:none}
+#map path{fill:none;stroke-linejoin:round}
+#mapline{stroke:var(--hair);stroke-width:13}
+#mapway{stroke:var(--ink);stroke-width:1.6}
+#mapcar{fill:var(--car);stroke:var(--ink);stroke-width:1.5}
+.news{margin:0;background:var(--ink);color:#fff;border-radius:12px;padding:12px 18px}
+
+.slide{display:block;margin-top:18px}
+.slide .top{display:flex;justify-content:space-between}
+.step{display:flex;align-items:center;gap:10px;margin-top:6px}
+.step input{margin:0;min-width:0}
+.step button{border:1px solid #aeb5ba;background:none;border-radius:8px;width:46px;height:36px;flex:none;font-weight:600}
+.step button:hover{background:#e6e9eb}
+.slide output{font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:4px 0 0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--ink) var(--at,0%),#cdd3d7 var(--at,0%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--car);border:2px solid var(--ink)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#cdd3d7}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--car);border:2px solid var(--ink)}
+
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.head b{font-weight:600}
+.head span{color:var(--soft);font-size:14px;font-variant-numeric:tabular-nums}
+.lane{position:relative;height:44px;margin:12px 0 8px;border:solid var(--ink);border-width:0 4px;background:#e6e9eb}
+.lane:before{content:"";position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;
+  background:repeating-linear-gradient(var(--ink) 0 10px,transparent 10px 17px)}
+.lane i{position:absolute;left:50%;top:6px;width:22px;height:32px;margin-left:-11px;border-radius:6px;background:var(--car);
+  box-shadow:0 0 0 2px var(--ink);transition:left .15s linear,transform .15s linear}
+.runs table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+.runs th{font-weight:500;color:var(--soft);font-size:14px;text-align:left;padding:4px 8px 6px 0}
+.runs td{border-top:1px solid var(--hair);padding:8px 8px 8px 0;white-space:nowrap}
+.runs th:last-child,.runs td:last-child{text-align:right;padding-right:0}
+#all,.runs td button{background:none;border:0;padding:2px 0;text-decoration:underline;text-underline-offset:3px}
+.runs .head{display:flex;justify-content:space-between;align-items:center}
+.runs .none{color:var(--soft);margin:10px 0 0}
+.over{overflow-x:auto}
+
+@media (max-width:860px){
+  main{grid-template-columns:minmax(0,1fr);padding:0 12px 120px}
+  .left,.right{display:contents}
+  .runs{order:1}
+  header{padding:12px;flex-wrap:wrap;gap:4px 14px}
+  .buttons{position:fixed;left:0;right:0;bottom:0;margin:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));
+    background:var(--floor);z-index:2}
+  .hint{display:none}
+  .clock{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-track="white">
+<header>
+  <h1>Amazing Race</h1>
+  <div class="link" id="link"><i></i><span>Starting ...</span></div>
+  <button class="quit" id="quit">Quit</button>
+</header>
+<main>
+  <div class="left">
+    <div class="view">
+      <img id="pic" alt="Camera of the car with the middle line">
+      <div class="wait" id="wait"><b>Looking for the car ...</b>
+        <span>Switch the car on and connect this computer to the car's WiFi. It connects by itself.</span></div>
+    </div>
+    <section class="panel">
+      <div class="clock"><b id="time">0.0</b><span class="of" id="of">of 60 s</span><span class="laps"><b id="laps">0</b> <span id="lapsay">laps</span></span></div>
+      <p class="say" id="say"></p>
+      <div class="road"><div class="dash"></div><div class="car" id="car"></div></div>
+      <div class="buttons"><button id="go" disabled>Start</button><button id="stop" disabled>Stop</button></div>
+      <p class="hint">The space bar starts and stops too. Closing this window stops the car.</p>
+    </section>
+    <section class="panel now">
+      <div><span>Real speed</span><b id="cms">0 cm/s</b></div>
+      <div><span>Turning</span><b id="turn">0°/s</b></div>
+      <div><span>Wheel</span><b id="wheel">Straight</b></div>
+      <div><span>Middle line</span><b id="line">-</b></div>
+    </section>
+    <section class="panel">
+      <div class="head"><h2>Place on the road</h2><b id="ahead">-</b></div>
+      <div class="lane"><i id="me"></i></div>
+      <div class="head"><span id="toleft">- cm to the left line</span><span id="toright">- cm to the right line</span></div>
+    </section>
+    <section class="panel runs">
+      <div class="head"><h2>Last runs</h2><button id="all" class="here">Open all recordings</button></div>
+      <div class="over"><table id="runs" hidden><thead><tr><th>Run</th><th>Track</th><th>Speed</th><th>Time</th>
+        <th>Distance</th><th>Average</th><th class="here"></th></tr></thead><tbody></tbody></table></div>
+      <p class="none" id="none">No runs yet. Every race is recorded and listed here.</p>
+    </section>
+  </div>
+  <div class="right">
+    <p class="news" id="news" role="status">Settings ready</p>
+    <section class="panel">
+      <h2>Track</h2>
+      <div class="tracks" id="tracks">
+        <button data-v="white" style="--c:#fff;--l:#15181b"><i></i>White</button>
+        <button data-v="pink" style="--c:#ea92b0;--l:#15181b"><i></i>Pink</button>
+        <button data-v="black" style="--c:#24282c;--l:#f4f5f5"><i></i>Black</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Driving</h2>
+      <div class="pick" id="modes"><button data-v="camera">Camera</button><button data-v="map">Map</button><button data-v="auto">Map + auto speed</button></div>
+      <p class="hint" id="modehint"></p>
+      <svg id="map" viewBox="-6 -6 112 112" hidden aria-label="The track the car has drawn"><path id="mapline"/><path id="mapway"/><circle id="mapcar" r="4"/></svg>
+    </section>
+    <section class="panel">
+      <h2>Warm-up lap</h2>
+      <div class="pick" id="warm"><button data-v="1">Before the race</button><button data-v="0">Is lap 1</button></div>
+      <p class="hint" id="warmhint"></p>
+    </section>
+    <section class="panel">
+      <h2>Solid lines</h2>
+      <div class="pick" id="inside"><button data-v="1">Stay inside</button><button data-v="0">Fastest</button></div>
+      <p class="hint" id="insidehint"></p>
+    </section>
+    <section class="panel">
+      <h2>Speed</h2>
+      <div class="pick" id="presets"><button data-v="0">Careful<small></small></button><button data-v="1">Normal<small></small></button><button data-v="2">Fast<small></small></button><button data-v="3">Top<small></small></button></div>
+      <div class="slide"><span class="top"><span>Maximum, on straights</span><output id="maxv"></output></span></div>
+      <div class="step"><button data-for="max" data-by="-5" aria-label="5 less">-5</button><input type="range" id="max" min="8" max="130" aria-label="Maximum speed"><button data-for="max" data-by="5" aria-label="5 more">+5</button></div>
+      <div class="slide"><span class="top"><span>Minimum, in corners</span><output id="minv"></output></span></div>
+      <div class="step"><button data-for="min" data-by="-5" aria-label="5 less">-5</button><input type="range" id="min" min="8" max="130" aria-label="Minimum speed"><button data-for="min" data-by="5" aria-label="5 more">+5</button></div>
+      <p class="hint">Each track keeps its own speeds. Everything can be changed while driving, up to 130%.</p>
+    </section>
+    <section class="panel">
+      <h2>Race time</h2>
+      <div class="pick" id="secs"><button data-v="30">30 s</button><button data-v="60">60 s</button><button data-v="120">2 min</button><button data-v="240">4 min</button></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const PRESETS = {white:[[45,40],[65,40],[100,60],[130,80]], pink:[[40,34],[46,40],[52,44],[60,50]], black:[[22,18],[28,22],[34,28],[42,34]]};
+let S = {}, was = '', holding = null, fails = 0, sending = 0;
+
+// While a change is on its way, answers to older questions are not shown: nothing jumps back.
+const post = (url, body) => { sending++;
+  return fetch(url, {method:'POST', body}).then(r => r.json()).then(s => { sending--; if (!sending) show(s); return s; },
+    () => { sending--; failed(); }); };
+const MODES = {
+  camera:'The car drives by what the camera sees now.',
+  map:'The first lap is slow: the car draws the track by itself. After that it knows every corner before it sees it. Each Start begins a new map.',
+  auto:'Like Map, and the car finds its best speed by itself: faster where it drives clean, slower where it runs wide. The speeds below are not used.'};
+const curve = p => 'M' + p.map(q => q.join(' ')).join('L') + 'Z';
+const NAMES = {white:'White', pink:'Pink', black:'Black'};
+function set(o){
+  Object.assign(S, o, o.track && S.speeds ? {max_speed:S.speeds[o.track][0], min_speed:S.speeds[o.track][1]} : {});
+  if (o.max_speed && !o.min_speed) S.min_speed = Math.min(S.min_speed, o.max_speed);
+  if (o.min_speed && !o.max_speed) S.max_speed = Math.max(S.max_speed, o.min_speed);
+  if (S.state) show(S);          // shown at once, then confirmed by the program
+  return post('/set', JSON.stringify(o)).then(s => { if (s)
+    $('news').textContent = `${NAMES[s.track]} track, speed ${s.max_speed.toFixed(0)} / ${s.min_speed.toFixed(0)}, ${s.seconds.toFixed(0)} s`; });
+}
+const mark = (box, on) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', !!on(b)));
+
+function slider(name, v){
+  const el = $(name);
+  if (holding !== name) el.value = v;
+  el.style.setProperty('--at', (el.value - el.min) / (el.max - el.min) * 100 + '%');
+  $(name + 'v').textContent = el.value + '%';
+}
+function show(s){
+  if (s !== S && s.version < S.version) return;
+  S = s;
+  const run = s.state === 'RUNNING';
+  document.body.dataset.track = s.track;
+  $('link').className = 'link' + (s.connected ? ' on' : '');
+  $('link').lastElementChild.textContent = s.link;
+  $('wait').hidden = s.connected; $('wait').style.display = s.connected ? 'none' : '';
+  $('wait').firstElementChild.textContent = s.link;
+  $('wait').lastElementChild.textContent = "Switch the car on and connect this computer to the car's WiFi. It connects by itself.";
+  $('time').textContent = s.time.toFixed(1);
+  $('of').textContent = 'of ' + s.seconds.toFixed(0) + ' s';
+  $('say').textContent = s.connected || run ? s.reason : '';
+  const lt = s.lap_times || [];
+  $('laps').textContent = s.laps || 0;
+  $('lapsay').textContent = (s.laps === 1 ? 'lap' : 'laps') + (lt.length ? ` · last ${lt[lt.length - 1].toFixed(1)} s · best ${Math.min(...lt).toFixed(1)} s` : '');
+  $('car').style.left = `calc((100% - 44px) * ${s.seconds ? s.time / s.seconds : 0})`;
+  $('go').disabled = run || !s.connected;
+  $('go').textContent = s.state === 'READY' || run ? 'Start' : 'Start again';
+  $('stop').disabled = !run;
+  $('cms').textContent = (s.cm_s || 0) + ' cm/s';
+  const r = s.road;
+  $('ahead').textContent = !r || !r.ahead ? '-' : r.ahead === 'straight' ? 'Straight ahead' : `${r.ahead[0].toUpperCase() + r.ahead.slice(1)} in ${Math.round(r.ahead_cm)} cm`;
+  $('toleft').textContent = (r ? Math.round(r.left) : '-') + ' cm to the left line';
+  $('toright').textContent = (r ? Math.round(r.right) : '-') + ' cm to the right line';
+  $('me').style.left = r ? Math.max(0, Math.min(100, 100 * r.left / Math.max(.1, r.left + r.right))) + '%' : '50%';
+  $('me').style.transform = `rotate(${r ? Math.max(-60, Math.min(60, r.angle)) : 0}deg)`;
+  const u = s.turn || 0;
+  $('turn').textContent = Math.abs(u) + '°/s' + (Math.abs(u) < 5 ? '' : u < 0 ? ' left' : ' right');
+  const w = Math.round(((s.wheel ?? 50) - 50) * 2);
+  $('wheel').textContent = Math.abs(w) < 5 ? 'Straight' : Math.abs(w) + '% ' + (w < 0 ? 'left' : 'right');
+  $('line').textContent = !s.connected ? '-' : {dashes:'Seen','side line':'From side line',road:'From road',memory:'Remembered'}[s.line] || 'Not seen';
+  mark($('tracks'), b => b.dataset.v === s.track);
+  mark($('modes'), b => b.dataset.v === s.mode);
+  $('modehint').textContent = MODES[s.mode];
+  const m = s.mode !== 'camera' && s.map;
+  $('map').toggleAttribute('hidden', !m);
+  if (m){
+    $('mapline').setAttribute('d', curve(m.line)); $('mapway').setAttribute('d', curve(m.way));
+    const c = m.way[Math.min(m.way.length - 1, Math.floor((m.at || 0) * m.way.length))];
+    $('mapcar').setAttribute('cx', c[0]); $('mapcar').setAttribute('cy', c[1]);
+  }
+  mark($('secs'), b => +b.dataset.v === s.seconds);
+  mark($('warm'), b => (b.dataset.v === '1') === !!s.warmup);
+  mark($('inside'), b => (b.dataset.v === '1') === !!s.inside);
+  $('insidehint').textContent = s.mode === 'camera' ? 'This needs the map. Choose Map or Map + auto speed.' : s.inside ?
+    'Slower in corners. Where a corner is too tight, the car rolls back a little and goes on.' : 'The wheels may touch the solid line in tight corners.';
+  $('warmhint').textContent = s.mode === 'camera' ? 'Camera mode has no map, so there is no warm-up lap.' : s.warmup ?
+    'The car draws the track in one lap that does not count. Then the clock starts from 0 by itself, without stopping.' : 'The clock starts with Start. The lap for drawing the track counts as lap 1.';
+  mark($('presets'), b => { const p = PRESETS[s.track][b.dataset.v]; return p[0] === s.max_speed && p[1] === s.min_speed; });
+  $('presets').querySelectorAll('button').forEach(b => b.lastElementChild.textContent = PRESETS[s.track][b.dataset.v].join(' / '));
+  slider('max', s.max_speed); slider('min', s.min_speed);
+  document.querySelectorAll('.here').forEach(e => e.style.display = s.here === false ? 'none' : '');
+  $('quit').style.display = s.here === false ? 'none' : '';
+  if (was === 'RUNNING' && !run) setTimeout(runs, 900);
+  was = s.state;
+}
+function failed(){ if (++fails >= 5) lost(); }           // one lost answer means nothing
+function lost(){
+  $('link').className = 'link'; $('link').lastElementChild.textContent = 'Program closed';
+  $('wait').style.display = ''; $('wait').firstElementChild.textContent = 'The program is closed';
+  $('wait').lastElementChild.textContent = 'The car is stopped. Open the program again to race.';
+  $('go').disabled = $('stop').disabled = true;
+}
+function poll(){
+  const quiet = !sending;
+  fetch('/status').then(r => r.json()).then(s => { fails = 0; if (quiet && !sending) show(s); }).catch(failed)
+    .finally(() => setTimeout(poll, 200));
+}
+// one picture after the other: no connection that stays open and can break
+function picture(){
+  if (!S.connected){ setTimeout(picture, 300); return; }
+  const next = new Image();
+  next.onload = () => { $('pic').src = next.src; setTimeout(picture, 60); };
+  next.onerror = () => setTimeout(picture, 400);
+  next.src = '/picture?' + Date.now();
+}
+function runs(){
+  fetch('/runs').then(r => r.json()).then(list => {
+    const body = $('runs').tBodies[0]; body.textContent = '';
+    $('runs').hidden = !list.length; $('none').hidden = !!list.length;
+    for (const r of list){
+      const tr = body.insertRow(), avg = r.seconds ? 100 * r.metres / r.seconds : 0;
+      for (const t of [r.day + '  ' + r.clock, r.track ? r.track[0].toUpperCase() + r.track.slice(1) : '-',
+        r.max_speed ? r.max_speed + ' / ' + r.min_speed : '-', r.seconds.toFixed(0) + ' s', r.metres.toFixed(1) + ' m', avg.toFixed(0) + ' cm/s'])
+        tr.insertCell().textContent = t;
+      const c = tr.insertCell(), b = document.createElement('button');
+      c.className = 'here'; b.textContent = 'Open'; b.onclick = () => post('/show', r.name); c.append(b);
+      if (S.here === false) c.style.display = 'none';
+    }
+  }).catch(() => {});
+}
+$('go').onclick = () => post('/start');
+$('stop').onclick = () => post('/stop');
+$('quit').onclick = () => { post('/quit'); setTimeout(() => window.close(), 400); };
+$('all').onclick = () => post('/show', '');
+$('tracks').onclick = e => { const b = e.target.closest('button'); if (b) set({track:b.dataset.v}); };
+$('modes').onclick = e => { const b = e.target.closest('button'); if (b) set({mode:b.dataset.v}); };
+$('inside').onclick = e => { const b = e.target.closest('button'); if (b) set({inside:b.dataset.v === '1'}); };
+$('warm').onclick = e => { const b = e.target.closest('button'); if (b) set({warmup:b.dataset.v === '1'}); };
+$('secs').onclick = e => { const b = e.target.closest('button'); if (b) set({seconds:+b.dataset.v}); };
+$('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  const p = PRESETS[S.track][b.dataset.v]; set({max_speed:p[0], min_speed:p[1]}); };
+for (const n of ['max', 'min']){
+  $(n).oninput = () => { holding = n; slider(n, $(n).value); };
+  $(n).onchange = () => { holding = null; set({[n + '_speed']:+$(n).value}); };
+  // let go: also when the value ended where it began (then there is no 'change')
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) $(n).addEventListener(ev, () => setTimeout(() => holding = null, 50));
+}
+document.querySelectorAll('.step button').forEach(b => b.onclick = () => {
+  const n = b.dataset.for + '_speed';
+  set({[n]:Math.max(8, Math.min(130, Math.round(S[n]) + +b.dataset.by))});
+});
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.repeat) return;
+  e.preventDefault(); if (document.activeElement) document.activeElement.blur();
+  post(S.state === 'RUNNING' ? '/stop' : '/start');
+});
+addEventListener('keyup', e => { if (e.code === 'Space') e.preventDefault(); });
+addEventListener('pagehide', () => navigator.sendBeacon('/closed'));
+runs(); poll(); picture();
+</script>
+</body>
+</html>

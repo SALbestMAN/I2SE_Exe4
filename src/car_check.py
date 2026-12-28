@@ -255,7 +255,12 @@ def step_circle(cfg: CarConfig, link: CarLink) -> None:
     print("coins = the diameter.")
     extra = cfg.turn_power or 10
     radius = {}
-    for side, sign in (("LEFT", -1), ("RIGHT", 1)):
+    pick = ask("Which circle? (l = left, r = right, b = both)", "b").lower()[:1]
+    sides = [s for s in (("LEFT", -1), ("RIGHT", 1)) if pick == "b" or s[0][0].lower() == pick]
+    for side, sign in sides:
+        other = "RIGHT" if side == "LEFT" else "LEFT"
+        print(f"\n{side} circle: put the pink board on the car's {other} side, about 20 cm away")
+        print("(the car turns away from it). Start filming from above, board and car in the picture.")
         steer = cfg.steer_center + sign * (-1 if cfg.steer_reversed else 1) * cfg.steer_span
         while True:
             input(f"\nPress ENTER to drive a full {side} circle (power: dead zone + {extra}) ...")
@@ -379,22 +384,23 @@ def step_manual(cfg: CarConfig, link: CarLink) -> None:
 
 
 def step_steer_range(cfg: CarConfig, link: CarLink) -> None:
-    """Does the steering turn further than steer_span? Look at the FRONT WHEELS."""
+    """Does the steering turn further than steer_span? Look at the FRONT WHEELS. Each side alone."""
     print("\nPut the car on the floor (it does NOT drive) and look at the FRONT WHEELS from above.")
-    print("The wheels turn full RIGHT with different values, 2 s each. If the wheels turn further")
-    print("with a bigger value, the car can make tighter turns.")
-    sign = -1 if cfg.steer_reversed else 1
-    seen = []
+    side = ask("Which side? (l = left, r = right)", "l").lower()[:1]
+    sign = (-1 if side == "l" else 1) * (-1 if cfg.steer_reversed else 1)
+    name = "LEFT" if side == "l" else "RIGHT"
     for span in (64, 80, 96, 112, 127):
-        input(f"Press ENTER: wheels to the right with span {span} ...")
+        input(f"Press ENTER: wheels to the {name} with span {span} ...")
         hold(link, cfg.steer_center + sign * span, cfg.throttle_stop, 2.0)
-        seen.append(span)
-    best = ask("Biggest value where the wheels still turned FURTHER than the one before (64/80/96/112/127):",
-               str(cfg.steer_span))
+    best = ask(f"Biggest value where the wheels still turned FURTHER to the {name} (64/80/96/112/127):", "")
     if best.strip().isdigit():
-        cfg.steer_span = int(best)
+        if side == "l":
+            cfg.steer_span_left = int(best)
+        else:
+            cfg.steer_span_right = int(best)
         cfg.save()
-        print(f"Saved steer_span={cfg.steer_span}. Now run step 8 (turning circle) again.")
+        print(f"Saved steer_span_{'left' if side == 'l' else 'right'}={best}. "
+              f"Now film step 8 ({side}) again so the program knows the new circle.")
 
 
 STEPS = [("Connection", step_connection), ("Directions (car lifted)", step_directions),

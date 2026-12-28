@@ -1,0 +1,22 @@
+{
+  "car_ip": "172.16.11.1",
+  "control_port": 23458,
+  "rtsp_url": "rtsp://172.16.11.1/live/ch00_1",
+  "steer_center": 128,
+  "steer_span": 96,
+  "steer_reversed": false,
+  "throttle_stop": 128,
+  "throttle_start": 150,
+  "throttle_max": 194,
+  "throttle_reversed": false,
+  "latency_s": 0.1,
+  "video_delay_s": 0.0,
+  "turn_radius_m": 0.148,
+  "turn_radius_left_m": 0.18,
+  "steer_span_left": 80,
+  "steer_span_right": 0,
+  "turn_radius_right_m": 0.117,
+  "turn_power": 20,
+  "speed_ms_at_max": 0.73,
+  "world_scale": 1.86
+}

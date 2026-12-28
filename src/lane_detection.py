@@ -82,6 +82,19 @@ class DetectorConfig:
     board_edge_cut: bool = False    # a mark cut by the picture's left/right/bottom edge is not a dash
                                     # (a solid line cut by the edge looks short); bottom-centre is kept
     board_try: int = 1              # nearest start candidates tried (longest chain wins)
+    board_jump: float = 0.0         # metres: a new line whose start is this far sideways from the last
+                                    # one is not trusted at once (the dashed line cannot jump); 0 = off
+    board_jump_frames: int = 6      # ...accepted anyway after this many frames in a row
+    board_side_min: float = 0.22    # m, a mark longer than this is a side line
+    board_black: float = 0.70       # a mark must be darker than this part of the board around it
+    board_jump_side: float = 0.08   # m, a row of dashes this far from the last line is not believed (2-5 pictures)
+    board_dark: float = 0.6         # beside a dash it is at least this bright (part of the board's brightness)
+    board_agree: float = 0.08       # m, dashes further than this from the middle given by a side line are not dashes
+    board_max_sat: int = 255        # marks more coloured than this are ignored (255 = off)
+    board_three: bool = False       # follow the ROAD from all three lines (dashed middle + both solid sides)
+    board_half_width: float = 0.11  # metres (sim scale): middle -> side line; learned while driving
+    board_track_step: float = 0.02  # path tracker step
+    board_track_radius: float = 0.06
     board_memory: int = 10          # frames the last dashed line is kept when no dashes are seen
     board_kernel: int = 21         # marks thinner than this (work px) stand out
     board_contrast: float = 35.0   # how much darker than the board a mark must be
@@ -128,6 +141,7 @@ class LaneDetector:
         self.polarity: float | None = None          # > 0: dark lines on a light road
         self.prev_path: np.ndarray | None = None
         self.missed = 0
+        self._chain_age = 99
         # road width model: width(y) = k * g(y), k = road width in metres and g(y) = pixels per
         # metre (sideways) at image row y, from the camera model (lens distortion included)
         self.k: float | None = None
@@ -590,49 +604,115 @@ class LaneDetector:
 
     # ------------------------------------------------------------------
     def _detect_board(self, img, roi, y0, W, H, road_is_bright) -> LaneResult:
-        """Track boards (black lines on one colour): follow the DASHED middle line only.
-        Every dark mark is measured ON THE FLOOR (metres, camera model), so a dash (a few cm)
-        and a solid side line (long) can never be confused, near or far, sharp or blurred.
-        The dashes are then linked from the car forward, allowing the line to bend.
-        No dashes seen -> keep the last line for a moment (never follow a solid line)."""
+        """Track boards (black lines on one colour). Every black mark is measured ON THE FLOOR
+        (metres, measured camera): a dash is short, a side line is long - near or far, on every
+        board. The dashes in a row are the middle of the road. In a tight corner the dashes leave
+        the picture, but a side line is still visible: then the middle is half a road beside it."""
         cfg = self.cfg
-        from geometry import CameraGeometry
-        cam = getattr(self, "_cam", None) or CameraGeometry()
+        from geometry import real_camera
+        cam = getattr(self, "_cam", None) or real_camera()
         self._cam = cam
-        res = LaneResult(False, "none", None, (W, H), y0, None, None, road_is_bright, extra={})
+        res = LaneResult(False, "none", None, (W // 2, H // 2), y0 // 2, None, None, road_is_bright, extra={})
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * cfg.board_kernel + 1, 2 * cfg.board_kernel + 1))
         gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (cfg.board_kernel, cfg.board_kernel))
-        hat = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT if road_is_bright else cv2.MORPH_TOPHAT, k)
+        colourful = None
+        if not road_is_bright:
+            gray = 255 - gray                           # white lines on a black mat: look at the negative
+            hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+            colourful = (hsv[:, :, 1] > 90) & (hsv[:, :, 2] > 90)     # curbs, grass, sand
+        hat = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, k)
         m = (hat > cfg.board_contrast).astype(np.uint8)
+        # is the board coloured (pink)? Seen from the picture itself, whatever was typed at the start
+        redness = cv2.cvtColor(roi, cv2.COLOR_BGR2LAB)[:, :, 1]
+        now_red = float(np.median(redness[redness.shape[0] // 3:]))
+        if getattr(self, "_red", None) is None or self._chain_age == 0:
+            self._red = now_red if getattr(self, "_red", None) is None else 0.9 * self._red + 0.1 * now_red
+        coloured = self._red > 138
+        if cfg.board_max_sat < 255 and not coloured:
+            # the lines are BLACK: coloured marks (blue tape on paper seams, a red sign) are not
+            sat = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)[:, :, 1]
+            m[sat > cfg.board_max_sat] = 0
         n, lb, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
         dashes = []                                     # (forward, right, dir_f, dir_r, length)
+        lines = []                                      # floor points of the long marks (side lines)
+        self._firm = getattr(self, "_firm", 0)         # pictures in a row with a clear row of dashes
+        ahead = self._middle_ahead()                    # the middle line of the last picture
+        self._light = getattr(self, "_light", 0.0)     # brightness of the board
+        solid_mask = np.zeros_like(m)                   # a row of dashes never crosses these
+        self._solid_mask, self._solid_size = solid_mask, (W, H, y0)
         for i in range(1, n):
-            if st[i, 4] < 3:
+            if st[i, 4] < 10:
                 continue
-            if cfg.board_edge_cut:
-                bx, by, bw, bh = st[i, :4]
-                rh_ = lb.shape[0]
-                side = bx <= 1 or bx + bw >= W - 1
-                bottom_side = by + bh >= rh_ - 1 and abs(bx + bw / 2 - W / 2) > W * 0.2
-                if side:
-                    continue                        # cut by the picture edge: length unknown
-            ys, xs = np.nonzero(lb == i)
+            # a line of the board is black and has the board on both sides. A gap between floor
+            # tiles is only a little darker than the tiles
+            bx, by, bw, bh = st[i, :4]
+            x1, x2, y1, y2 = max(0, bx - 6), min(W, bx + bw + 6), max(0, by - 6), min(lb.shape[0], by + bh + 6)
+            own = lb[y1:y2, x1:x2] == i
+            ring = (cv2.dilate(own.astype(np.uint8), np.ones((11, 11), np.uint8)) > 0) & (lb[y1:y2, x1:x2] == 0)
+            if ring.sum() < 10:
+                continue
+            around = float(np.median(gray[y1:y2, x1:x2][ring]))
+            core = float(np.percentile(gray[y1:y2, x1:x2][own], 15))
+            if core > cfg.board_black * around and not coloured:
+                continue
+            if colourful is not None and float(colourful[y1:y2, x1:x2][ring].mean()) > 0.06:
+                continue                                # a white piece of a red-white curb, or grass beside it
+            if coloured and float(np.median(redness[y1:y2, x1:x2][ring])) < 134:
+                continue                                # beside the pink board
+            ys, xs = np.nonzero(own)
+            ys, xs = ys + y1, xs + x1
             fw, rt = cam.to_ground_from(xs.astype(float), (ys + y0).astype(float), W, H)
             ok = np.isfinite(fw) & (fw > 0.02) & (fw < cfg.board_max_dist)
-            if ok.sum() < 3 or ok.mean() < 0.6:
+            if ok.sum() < 3:
                 continue
             P = np.stack([fw[ok], rt[ok]], 1)
             c = P.mean(0)
             ev, evec = np.linalg.eigh(np.cov((P - c).T) + 1e-9 * np.eye(2))
             length, width = 4 * np.sqrt(max(ev[1], 0)), 4 * np.sqrt(max(ev[0], 0))
-            if not (cfg.board_dash_min <= length <= cfg.board_dash_max) or width > cfg.board_dash_width:
-                continue                                # too small (noise) or long (a solid line)
+            if cfg.board_dash_max < length < 0.6 and ahead is not None and self._firm >= 3 \
+                    and getattr(self, "_chain_age", 99) <= 1 \
+                    and not self._known_side(P):
+                # dashes painted so close that they touch look like one long line. It lies where the
+                # middle was a moment ago (a side line is half a road away): cut it into dashes
+                near = P[P[:, 0] < 0.6]
+                if len(near) >= 8:
+                    gap = np.sqrt(((near[::3, None] - ahead[None]) ** 2).sum(2)).min(1)
+                    if float(np.median(gap)) < 0.025:
+                        T = self._trace(P)
+                        if T is not None:
+                            if np.hypot(*T[0]) > np.hypot(*T[-1]):
+                                T = T[::-1]
+                            for q in range(0, len(T) - 3, 5):
+                                e = T[min(q + 4, len(T) - 1)] - T[q]
+                                L = float(np.hypot(*e))
+                                if L > 0.03:
+                                    c = T[q:q + 5].mean(0)
+                                    dashes.append((float(c[0]), float(c[1]), float(e[0] / L), float(e[1] / L), 0.5 * L))
+                            continue
+            if length > cfg.board_dash_max or ok.mean() < 0.6:
+                if length > cfg.board_side_min:
+                    solid_mask[lb == i] = 1
+                    lines.append(P[:: max(1, len(P) // 200)])
+                continue
+            if length < cfg.board_dash_min or width > cfg.board_dash_width:
+                continue                                # noise, or a blob (a sign, a shoe)
             d = evec[:, 1]
             if d[0] < 0:
                 d = -d                                  # point away from the car
+            beside_mark = self._light_beside(gray, c, d, W, H, y0)
+            if not coloured and beside_mark and self._light and min(beside_mark) < cfg.board_dark * self._light:
+                continue                                # something dark next to it: a shoe, not a dash
+            cut = st[i, 1] + st[i, 3] >= lb.shape[0] - 1
+            if width > 0.6 * length or (cut and width > 0.35 * length):
+                d = np.array([0.0, 0.0])                # as wide as long, or mostly out of the picture:
+                                                        # direction unknown
             dashes.append((float(c[0]), float(c[1]), float(d[0]), float(d[1]), float(length)))
-        # pieces of a broken SOLID line: in line with a neighbour and (almost) touching it
+        # short pieces of a broken side line: in line with a neighbour and (almost) touching it
+        # (dashes that lie where the middle was a moment ago are kept, also when they almost touch:
+        # some boards have them painted that close)
         solid = set()
+        on_middle = [ahead is not None and getattr(self, "_chain_age", 99) <= 3 and
+                     float(np.hypot(ahead[:, 0] - d[0], ahead[:, 1] - d[1]).min()) < 0.03 for d in dashes]
         for i in range(len(dashes)):
             for j in range(i + 1, len(dashes)):
                 fi, ri, dfi, dri, li = dashes[i]
@@ -643,69 +723,348 @@ class LaneDetector:
                 vx, vy = (fj - fi) / dist, (rj - ri) / dist
                 if abs(vx * dfi + vy * dri) > 0.94 and abs(vx * dfj + vy * drj) > 0.94 \
                         and dist - (li + lj) / 2 < cfg.board_min_gap:
-                    solid.update((i, j))
+                    if not (on_middle[i] or on_middle[j]):
+                        solid.update((i, j))
         dashes = [d for k_, d in enumerate(dashes) if k_ not in solid]
-        res.extra["dashes_floor"] = dashes
+        res.extra["dashes_floor"], res.extra["lines_floor"] = dashes, lines
+        self._label_lines(lines)
+        beside = self._path_beside_line(lines)          # the middle, seen from a side line
         chain = self._link_floor_dashes(dashes)
+        F = R = None
+        last = getattr(self, "_middle", None)
+        self._gone = 0 if last is None else getattr(self, "_gone", 0)
+        if chain is not None and last is not None and len(last) >= 2 and self._gone < (2 if len(chain) >= 4 else 5):
+            # the line cannot jump sideways from one picture to the next
+            C = np.array([(f, r) for f, r, *_ in chain])[:3]
+            ext = ahead
+            gap = np.sqrt(((C[:, None] - ext[None]) ** 2).sum(2)).min(1)
+            if float(np.median(gap)) > cfg.board_jump_side:
+                chain = None
+                self._gone += 1
+            else:
+                self._gone = 0
         if chain is not None:
             C = np.array([(f, r) for f, r, *_ in chain])
+            if beside is not None and len(chain) < 3:
+                # only a few dashes: they must agree with the side line, or they are something else
+                gap = np.sqrt(((C[:3, None] - beside[None]) ** 2).sum(2)).min(1)
+                if float(np.median(gap)) > cfg.board_agree and C[0, 0] < beside[:, 0].max() + 0.1:
+                    chain = None
+                    self.prev_chain = None
+        if chain is not None:
             # continue from the car to the first dash along the first dash's direction
             f0, r0, df, dr, _ = chain[0]
             if len(C) >= 2:
                 df, dr = C[1] - C[0]
-                nrm = np.hypot(df, dr) or 1.0
-                df, dr = df / nrm, dr / nrm
-            back = max(0.0, f0 - 0.04) / max(df, 0.3)
-            start = (f0 - df * back, r0 - dr * back)
-            C = np.vstack([start, C])
-            # dense polyline (1 cm), then to image pixels
+            elif self._line_before() is not None:
+                # one dash alone does not say which way the road goes: the line seen before does
+                B = self._line_before()
+                j = min(int(np.hypot(B[:, 0] - f0, B[:, 1] - r0).argmin()), len(B) - 2)
+                wf, wr = B[j + 1] - B[j]
+                if df * wf + dr * wr < 0 or (df == 0 and dr == 0):
+                    df, dr = (-df, -dr) if df or dr else (wf, wr)
+            nrm = np.hypot(df, dr)
+            df, dr = (df / nrm, dr / nrm) if nrm > 0 else (1.0, 0.0)
+            back = min(0.25, max(0.0, f0 - 0.04) / max(df, 0.3))
+            C = np.vstack([(f0 - df * back, r0 - dr * back), C])
+            if len(chain) == 1:
+                C = np.vstack([C, C[-1] + 0.03 * np.array([df, dr])])
+            if len(chain) < 3 and self._line_before() is not None:
+                # the rest is out of the picture (tight corner), but it was seen a moment ago
+                B = self._line_before()
+                j = int(np.hypot(*(B - C[-1]).T).argmin())
+                rest = B[j + 1:] + (C[-1] - B[j])
+                if float(np.hypot(*(C[-1] - B[j]))) < 0.05 and len(rest) >= 2:
+                    C = np.vstack([C, rest[1::2]])
             seg = np.r_[0, np.cumsum(np.hypot(*np.diff(C, axis=0).T))]
-            t = np.arange(0, seg[-1] + 1e-6, 0.01)
-            F = np.interp(t, seg, C[:, 0])
-            R = np.interp(t, seg, C[:, 1])
-            u, v = cam.from_ground(F, R, W, H)
-            path = np.stack([u, v], 1).astype(np.float32)
-            path = path[np.isfinite(path).all(1)]
-            if len(path) >= 2:
-                res.path, res.found, res.source = path, True, "dashes"
-                res.extra["chain"] = [(float(a), float(b)) for a, b in zip(u, v)][:: max(1, len(u) // 8)]
-                self.prev_path, self.prev_chain, self.missed = path, chain, 0
-                return res
+            t = np.arange(0, seg[-1] + 1e-6, 0.01)      # a point every cm
+            F, R = np.interp(t, seg, C[:, 0]), np.interp(t, seg, C[:, 1])
+            self.prev_chain, res.source = chain, "dashes"
+            if len(chain) >= 3:
+                self._full, self._full_age = np.stack([F, R], 1), 0
+            self._firm = min(6, self._firm + 1) if len(chain) >= 3 else max(0, self._firm - 1)
+            if len(chain) >= 3:                         # how bright the board is, from its own dashes
+                now = [x for f_, r_, df_, dr_, _ in chain[:4] for x in self._light_beside(
+                    gray, np.array([f_, r_]), np.array([df_, dr_]), W, H, y0)]
+                if now:
+                    level = float(np.median(now))
+                    self._light = level if not self._light else 0.9 * self._light + 0.1 * level
+        elif beside is not None:
+            F, R, res.source = beside[:, 0], beside[:, 1], "side line"
+            self._firm = 0
+        if F is None:
+            self._middle = None if getattr(self, "_chain_age", 99) > cfg.board_memory else getattr(self, "_middle", None)
+            before = self._line_before()
+            res.extra["remembered"] = self._middle if before is None else before      # moved along with the car (odometry)
+            return res
+        self._middle = np.stack([F, R], 1)
+        if res.source == "dashes" and len(chain) >= 3:
+            self._label_lines(lines, self._middle)
+        u, v = cam.from_ground(np.maximum(F, 0.03), R, *res.work_size)
+        path = np.stack([u, v], 1).astype(np.float32)
+        path = path[np.isfinite(path).all(1)]
+        if len(path) < 2:
+            res.source = "none"
+            return res
+        res.path, res.found = path, True
+        res.extra["path_floor"] = self._middle
+        self.prev_path, self.missed = path, 0
         return res
 
-    def _link_floor_dashes(self, dashes):
-        """Start at the dash closest to the car (or to where the line was last time), then
-        repeatedly take the nearest dash ahead within a turning cone."""
+    def _known_side(self, P) -> bool:
+        """Is this long mark a side line that was already known in the last pictures?"""
+        for Q, _ in getattr(self, "_sides", []):
+            d = np.sqrt(((P[::5, None] - Q[None, ::3]) ** 2).sum(2)).min(1)
+            if np.mean(d < 0.03) > 0.4 and (d < 0.03).sum() >= 4:
+                return True
+        return False
+
+    def _light_beside(self, gray, c, d, W, H, y0) -> list[float]:
+        """Brightness of the floor 2.7 cm to the left and right of a dash (inside the picture)."""
+        out = []
+        if not (d[0] or d[1]):
+            return out
+        for e in (-0.05, 0.05):
+            u, v = self._cam.from_ground(np.array([max(c[0] - e * d[1], 0.03)]), np.array([c[1] + e * d[0]]), W, H)
+            u, v = int(u[0]), int(v[0] - y0)
+            if 2 <= u < W - 2 and 2 <= v < gray.shape[0] - 2:
+                out.append(float(np.median(gray[v - 2:v + 3, u - 2:u + 3])))
+        return out
+
+    def moved(self, move) -> None:
+        """The car moved since the last picture (2x3 matrix from odometry.py): move the remembered
+        lines the same way. Without this a fast turn looks like a line that jumped sideways."""
+        if move is None:
+            return
+        def go(P):
+            return P @ move[:, :2].T + move[:, 2]
+        if getattr(self, "_middle", None) is not None:
+            self._middle = go(self._middle)
+        if getattr(self, "_full", None) is not None:
+            self._full, self._full_age = go(self._full), self._full_age + 1
+        self._sides = [(go(P), off) for P, off in getattr(self, "_sides", [])]
+        chain = getattr(self, "prev_chain", None)
+        if chain:
+            C = go(np.array([d[:2] for d in chain], float))
+            self.prev_chain = [(float(c[0]), float(c[1]), *d[2:]) for c, d in zip(C, chain)]
+
+    def _line_before(self):
+        """The last line with at least three dashes, if it was seen less than half a second ago
+        (moved along with the car)."""
+        full = getattr(self, "_full", None)
+        return full if full is not None and self._full_age <= 12 else None
+
+    def _middle_ahead(self):
+        """The middle line of the last picture, continued straight on for 40 cm."""
+        last = getattr(self, "_middle", None)
+        if last is None or len(last) < 2:
+            return None
+        way = last[-1] - last[max(0, len(last) - 5)]
+        way = way / max(1e-6, float(np.hypot(*way)))
+        return np.vstack([last, last[-1] + np.arange(0.02, 0.4, 0.02)[:, None] * way])
+
+    def _label_lines(self, lines, middle=None) -> None:
+        """Remember which side line is the LEFT one and which is the RIGHT one.
+        With the middle known: from its place beside the middle. Without: the same line as in the
+        last picture (it moves only a little from picture to picture)."""
         cfg = self.cfg
-        if not dashes:
-            return None
-        D = np.array([d[:2] for d in dashes])
-        prev = getattr(self, "prev_chain", None)
-        ref_r = prev[0][1] if (prev and self.missed < cfg.hold_frames) else 0.0
-        cs = np.cos(np.radians(cfg.board_start_angle))
-        near = [i for i in range(len(dashes)) if dashes[i][0] < cfg.board_start_dist
-                and abs(dashes[i][1] - ref_r) < cfg.board_start_side
-                and abs(dashes[i][2]) >= cs * float(np.hypot(dashes[i][2], dashes[i][3]))]
-        if not near:
-            return None
-        # try the few nearest candidates and keep the one that starts the LONGEST chain:
-        # a piece of a solid line cut by the picture edge looks like a dash, but it has no
-        # other dashes in line with it - the real dashed line does
-        cands = sorted(near, key=lambda i: dashes[i][0] + 2.0 * abs(dashes[i][1] - ref_r))[:cfg.board_try]
-        best = self._grow_chain(dashes, cands[0])
-        if len(best) >= 2:
-            return best                             # nearest dash has dashes in line: keep it
-        for i0 in cands[1:]:
-            ch = self._grow_chain(dashes, i0)
-            if len(ch) > len(best):
-                best = ch
+        if middle is not None:
+            g = np.gradient(middle, axis=0)
+            g /= np.maximum(1e-6, np.hypot(g[:, 0], g[:, 1]))[:, None]
+            known = []
+            for P in lines:
+                d = np.sqrt(((P[:, None] - middle[None]) ** 2).sum(2))
+                j = d.argmin(1)
+                near = (d[np.arange(len(P)), j] < 1.7 * cfg.board_half_width) & (j > 0) & (j < len(middle) - 1)
+                if near.sum() < 8:
+                    continue
+                v = P[near] - middle[j[near]]
+                side = v[:, 1] * g[j[near], 0] - v[:, 0] * g[j[near], 1]          # + = right of the middle
+                off = float(np.median(side))
+                if float(np.percentile(np.abs(side - off), 80)) > 0.035:
+                    continue                            # not parallel to the middle: another line
+                if 0.6 * cfg.board_half_width < abs(off) < 1.5 * cfg.board_half_width:
+                    # the real distance is remembered too: not every board has the same road width
+                    known.append((P, off))
+            if known:
+                self._sides = known
+            return
+        old, new = getattr(self, "_sides", []), []
+        for P in lines:
+            for Q, off in old:
+                d = np.sqrt(((P[::3, None] - Q[None, ::3]) ** 2).sum(2)).min(1)
+                if np.mean(d < 0.045) > 0.4 and (d < 0.045).sum() >= 4:
+                    new.append((P, off))
+                    break
+        self._sides = new
+        if not new and getattr(self, "_middle", None) is not None and getattr(self, "_chain_age", 99) <= 3:
+            # no side line known: the place of the middle a moment ago tells which one this is
+            self._label_lines(lines, self._middle)
+
+    def _path_beside_line(self, lines):
+        """The middle of the road from the best known side line: the same curve, moved half a
+        road towards the inside. None if no known side line is visible."""
+        cfg = self.cfg
+        best = None
+        last = getattr(self, "_middle", None)
+        for P, off in getattr(self, "_sides", []):
+            T = self._trace(P)
+            if T is None:
+                continue
+            g = np.gradient(T, axis=0)
+            g /= np.maximum(1e-6, np.hypot(g[:, 0], g[:, 1]))[:, None]
+            # which way along the line? The way the road went in the last picture
+            if last is None or len(last) < 3:
+                continue
+            gl = np.gradient(last, axis=0)
+            gl /= np.maximum(1e-6, np.hypot(gl[:, 0], gl[:, 1]))[:, None]
+            def fit(T, g):
+                M = T - off * np.stack([-g[:, 1], g[:, 0]], 1)
+                d = np.sqrt(((M[:, None] - last[None]) ** 2).sum(2))
+                j = d.argmin(1)
+                d = d[np.arange(len(M)), j]
+                near = d <= np.sort(d)[min(len(d) - 1, 7)]
+                return M, float(np.median(d[near])) - 0.05 * float(np.mean((g[near] * gl[j[near]]).sum(1)))
+            (M, c1), (M2, c2) = fit(T, g), fit(T[::-1], -g[::-1])
+            if c2 < c1:
+                M, c1 = M2, c2
+            if c1 > 0.03:
+                continue                                # does not continue the road we were on
+            # the car and the road are on the same side of a side line
+            j = int(np.hypot(M[:, 0], M[:, 1]).argmin())
+            way = np.linspace(0.0, 1.0, 20)[:, None] * M[j]
+            if np.sqrt(((way[:, None] - T[None]) ** 2).sum(2)).min() < 0.02:
+                continue
+            keep = np.r_[True, np.hypot(*np.diff(M, axis=0).T) > 0.004]
+            M = M[keep]
+            if len(M) >= 5 and (best is None or len(M) > len(best)):
+                best = M
         return best
 
-    def _grow_chain(self, dashes, i0):
+    @staticmethod
+    def _trace(P, step: float = 0.02):
+        """Points of a line (a cloud) -> ordered points along it, from one end to the other."""
+        c = P[np.hypot(P[:, 0], P[:, 1]).argmin()]
+        halves = []
+        for sign in (1, -1):
+            p, out = c.copy(), []
+            Q = P[np.hypot(*(P - c).T) < 0.05]
+            if len(Q) < 3:
+                return None
+            d = np.linalg.eigh(np.cov((Q - Q.mean(0)).T) + 1e-12 * np.eye(2))[1][:, 1] * sign
+            for _ in range(60):
+                v = P - p
+                r = np.hypot(v[:, 0], v[:, 1])
+                ahead = (r > 0.5 * step) & (r < 2.5 * step) & (v @ d > 0.6 * r)
+                if ahead.sum() < 2:
+                    break
+                q = P[ahead].mean(0)
+                w = q - p
+                L = np.hypot(*w)
+                if L < 1e-4:
+                    break
+                d = 0.5 * d + 0.5 * w / L
+                d /= np.hypot(*d)
+                p = q
+                out.append(q)
+            halves.append(out)
+        T = np.array(halves[1][::-1] + [c] + halves[0])
+        if len(T) < 5:
+            return None
+        pad = np.vstack([T[:1], T[:1], T, T[-1:], T[-1:]])       # light smoothing
+        return sum(pad[i:len(pad) - 4 + i] for i in range(5)) / 5
+
+    def _link_floor_dashes(self, dashes):
+        """Find the row of dashes that belongs to the car's road.
+
+        Every dash near the car is tried as the first one, with every dash ahead of it as the
+        second one, and each pair is continued as far as it goes. The best row wins: many dashes,
+        close to where the line was, few bends. (The direction of a single dash is NOT trusted:
+        a dash that is half out of the picture seems to point sideways.)"""
         cfg = self.cfg
-        chain, used = [dashes[i0]], {i0}
-        dirf, dirr = dashes[i0][2], dashes[i0][3]
-        cmax = np.cos(np.radians(cfg.board_turn_deg))
+        prev = getattr(self, "prev_chain", None)
+        age = getattr(self, "_chain_age", 99)              # pictures since a row was last seen
+        self._chain_age = age + 1
+        if not dashes:
+            return None
+        fresh = prev is not None and age < cfg.board_memory
+        ref_r = prev[0][1] if fresh else 0.0
+        side = cfg.board_start_side if fresh else 2 * cfg.board_start_side
+        reach = cfg.board_start_dist if fresh else 1.25 * cfg.board_start_dist
+        near = [i for i, d in enumerate(dashes)
+                if d[0] < reach and abs(d[1] - ref_r) < side]
+        near.sort(key=lambda i: dashes[i][0] + 2.0 * abs(dashes[i][1] - ref_r))
+        way = None                                         # direction of the line in the last picture
+        if fresh and age <= 3 and len(prev) >= 2:
+            way = np.subtract(prev[1][:2], prev[0][:2])
+            way = way / max(1e-6, float(np.hypot(*way)))
+        rows = []
+        for i in near[:3]:
+            f0, r0 = dashes[i][:2]
+            for j in range(len(dashes)):
+                if j == i or not self._can_link(dashes[i], dashes[j]):
+                    continue
+                dist = float(np.hypot(dashes[j][0] - f0, dashes[j][1] - r0))
+                turn = 0.0
+                if way is not None:
+                    # the line had a direction a moment ago: go on the same way
+                    c = ((dashes[j][0] - f0) * way[0] + (dashes[j][1] - r0) * way[1]) / dist
+                    if c < 0.3:
+                        continue
+                    turn = float(np.arccos(min(1.0, c)))
+                elif np.hypot(*dashes[j][:2]) < np.hypot(f0, r0) + 0.3 * dist:
+                    continue                               # must lead away from the car
+                chain = self._grow_chain(dashes, i, j)
+                C = np.array([d[:2] for d in chain])
+                h = np.unwrap(np.arctan2(*np.diff(C, axis=0).T[::-1]))
+                bend = float(np.abs(np.diff(h)).sum()) if len(h) > 1 else 0.0
+                cost = (10 * dist + 15 * (f0 + 2 * abs(r0 - ref_r)) + 0.7 * bend + 0.7 * turn
+                        - min(len(chain), 4))
+                rows.append((cost, len(rows), chain))
+        best = min(rows)[2] if rows else None
+        if best is None and near and dashes[near[0]][2] + abs(dashes[near[0]][3]) > 0:
+            best = [dashes[near[0]]]                       # one dash alone
+        if best is not None:
+            self._chain_age = 0
+        return best
+
+    def _can_link(self, a, b) -> bool:
+        """Can dash b be the next one after dash a? Close enough, both dashes lie along the way
+        from a to b (a piece of a side line does not), and no solid line in between."""
+        cfg = self.cfg
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        dist = float(np.hypot(dx, dy))
+        if not 0.015 < dist <= cfg.board_link_max:
+            return False
+        for d, sign in ((a, 1), (b, 0)):
+            if d[2] == d[3] == 0.0:
+                continue
+            c = (dx * d[2] + dy * d[3]) / dist
+            if abs(c) < np.cos(np.radians(50)):
+                return False
+        return not self._link_crosses(a, b)
+
+    def _link_crosses(self, a, b) -> bool:
+        """True if the way from dash a to dash b crosses a solid line."""
+        mask = getattr(self, "_solid_mask", None)
+        if mask is None:
+            return False
+        W, H, y0 = self._solid_size
+        t = np.linspace(0.0, 1.0, 25)
+        u, v = self._cam.from_ground(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), W, H)
+        x = np.clip(np.round(u), 0, W - 1).astype(int)
+        y = np.clip(np.round(v) - y0, 0, mask.shape[0] - 1).astype(int)
+        return bool(mask[y, x].any())
+
+    def _grow_chain(self, dashes, i0, i1):
+        """Continue the row i0 -> i1: again and again the nearest dash ahead within a cone."""
+        cfg = self.cfg
+        chain, used = [dashes[i0], dashes[i1]], {i0, i1}
+        dirf, dirr = dashes[i1][0] - dashes[i0][0], dashes[i1][1] - dashes[i0][1]
+        nn = np.hypot(dirf, dirr)
+        dirf, dirr = dirf / nn, dirr / nn
+        cmax, c_sharp = np.cos(np.radians(cfg.board_turn_deg)), np.cos(np.radians(75.0))
+        turning = 0.0                                           # how the row bent so far (+ = right)
         while len(chain) < 25:
             cf, cr = chain[-1][0], chain[-1][1]
             best = None
@@ -716,13 +1075,27 @@ class LaneDetector:
                 dist = float(np.hypot(dx, dy))
                 if dist < 0.015 or dist > cfg.board_link_max:
                     continue
-                if (dx * dirf + dy * dirr) / dist < cmax:
-                    continue
-                if best is None or dist < best[0]:
+                c = (dx * dirf + dy * dirr) / dist
+                side = float(np.arcsin(np.clip((dirf * dy - dirr * dx) / dist, -1, 1)))
+                if len(chain) >= 3 and abs(turning) > 0.25 and turning * side < 0 and abs(side) > 0.45:
+                    continue                                    # a road does not zigzag: something else
+                if c < cmax:
+                    # in a sharp corner the line bends a lot from dash to dash. That is fine if both
+                    # dashes point along the way, and the last dash already turns to the same side
+                    a = chain[-1]
+                    along = min(abs(dx * a[2] + dy * a[3]), abs(dx * dashes[j][2] + dy * dashes[j][3])) / dist
+                    turned = (dirf * a[3] - dirr * a[2]) * np.sign(dirf * a[2] + dirr * a[3])
+                    bend = (dirf * dy - dirr * dx) / dist
+                    if c < c_sharp or along < 0.8 or turned * np.sign(bend) < 0.12:
+                        continue
+                if dashes[j][4] < 0.3 * max(q[4] for q in chain):
+                    continue                                    # a crumb: dashes of one line are alike
+                if (best is None or dist < best[0]) and self._can_link(chain[-1], dashes[j]):
                     best = (dist, j, dx / dist, dy / dist)
             if best is None:
                 break
             _, j, vx, vy = best
+            turning = 0.5 * turning + float(np.arcsin(np.clip(dirf * vy - dirr * vx, -1, 1)))
             dirf, dirr = 0.5 * dirf + 0.5 * vx, 0.5 * dirr + 0.5 * vy
             nn = np.hypot(dirf, dirr) or 1.0
             dirf, dirr = dirf / nn, dirr / nn
@@ -772,8 +1145,22 @@ class LaneDetector:
         road_is_bright = self.polarity > 0
 
         if cfg.board_mode:
-            r_board = self._detect_board(img, roi, y0, W, H, road_is_bright)
-            if r_board.source == "dashes":
+            # twice the work size: the small gaps between long dashes must stay visible
+            big = cv2.resize(frame_bgr, (2 * W, 2 * H), interpolation=cv2.INTER_AREA)
+            r_board = self._detect_board(big, cv2.GaussianBlur(big[2 * y0:], (5, 5), 0), 2 * y0,
+                                         2 * W, 2 * H, road_is_bright)
+            if r_board.source in ("dashes", "side line"):
+                if cfg.board_jump > 0 and getattr(self, "_board_prev", None) is not None \
+                        and getattr(self, "_board_lost", 0) == 0:
+                    W_, H_ = r_board.work_size
+                    cam = self._cam
+                    _, r_new = cam.to_ground_from(r_board.path[:1, 0], r_board.path[:1, 1], W_, H_)
+                    _, r_old = cam.to_ground_from(self._board_prev[:1, 0], self._board_prev[:1, 1], W_, H_)
+                    jumped = np.isfinite(r_new[0]) and np.isfinite(r_old[0]) and abs(r_new[0] - r_old[0]) > cfg.board_jump
+                    self._board_jumps = getattr(self, "_board_jumps", 0) + 1 if jumped else 0
+                    if jumped and self._board_jumps < cfg.board_jump_frames:
+                        r_board.path, r_board.source = self._board_prev, "memory"
+                        return r_board              # sudden sideways jump: keep the last line for now
                 self._board_prev, self._board_lost = r_board.path, 0
                 return r_board                      # the dashed line was found: follow it
             if not cfg.board_fallback:

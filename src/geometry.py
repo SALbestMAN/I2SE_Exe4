@@ -19,6 +19,15 @@ from dataclasses import dataclass
 import numpy as np
 
 
+def full_frame(frame):
+    """Recorded videos keep only the bottom half of the picture. Put a black top half back, so
+    the camera model sees the same layout as the live camera. Other pictures are unchanged."""
+    if frame is None or frame.shape[1] <= 3 * frame.shape[0]:
+        return frame
+    top = np.zeros_like(frame)
+    return np.vstack([top, frame])
+
+
 @dataclass
 class CameraGeometry:
     width: int = 848             # reference image size (any image with the same shape ratio works)
@@ -27,6 +36,7 @@ class CameraGeometry:
     hfov_deg: float = 118.0      # horizontal field of view
     horizon: float = 0.535       # horizon row as a fraction of the image height
     distortion: float = 0.12     # barrel distortion strength (0 = none)
+    yaw_deg: float = 0.0         # the car drives this much to the right of where the camera looks
 
     @property
     def f(self) -> float:
@@ -46,7 +56,10 @@ class CameraGeometry:
         right, down = self.rays(u, v)
         with np.errstate(divide="ignore", invalid="ignore"):
             t = np.where(down > 1e-4, self.height_m / down, np.nan)
-        return t, t * right
+        if not self.yaw_deg:
+            return t, t * right
+        c, s = math.cos(math.radians(self.yaw_deg)), math.sin(math.radians(self.yaw_deg))
+        return t * c + t * right * s, -t * s + t * right * c
 
     def to_ground_from(self, u, v, img_w: int, img_h: int):
         """Same, for points given in another image size (e.g. the small work image)."""
@@ -58,13 +71,25 @@ class CameraGeometry:
         to_ground_from; the lens distortion is undone by a few fixed-point steps)."""
         fw = np.asarray(fw, dtype=np.float64)
         rt = np.asarray(rt, dtype=np.float64)
+        if self.yaw_deg:
+            c, s = math.cos(math.radians(self.yaw_deg)), math.sin(math.radians(self.yaw_deg))
+            fw, rt = fw * c - rt * s, fw * s + rt * c
         with np.errstate(divide="ignore", invalid="ignore"):
             xu, yu = rt / fw, self.height_m / fw
         xd, yd = xu, yu
-        for _ in range(6):
+        for _ in range(10):
             r2 = (xd ** 2 + yd ** 2) / ((self.width / 2 / self.f) ** 2)
             xd, yd = xu / (1 + self.distortion * r2), yu / (1 + self.distortion * r2)
         u = (xd * self.f + self.width / 2) * img_w / self.width
         v = (yd * self.f + self.horizon * self.height) * img_h / self.height
         return u, v
 
+
+
+def real_camera() -> CameraGeometry:
+    """The camera of the real car, measured on 27 Dec: four races on two white boards were
+    filmed from above, so for every picture we know where the car stood and where each dash really
+    was. These numbers put the dashes seen by the car on the right places of the board.
+    The wide lens bends the picture at its sides; without `distortion` a line at the side of the
+    picture (in every turn) looks closer than it is, and the car runs wide."""
+    return CameraGeometry(height_m=0.066, hfov_deg=86.1, horizon=0.474, distortion=0.42, yaw_deg=0.9)

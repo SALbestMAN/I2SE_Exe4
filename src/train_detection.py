@@ -43,7 +43,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lane_detection import LaneDetector, DetectorConfig      # noqa: E402
-from geometry import CameraGeometry                          # noqa: E402
+from geometry import CameraGeometry, full_frame                          # noqa: E402
 import eval_real as ER                                       # noqa: E402
 from train import CMAES                                      # noqa: E402
 
@@ -100,6 +100,7 @@ def build_cache(frames) -> None:
         imgs, shape = [], None
         for _ in range(start, f["frame"] + 1):
             ok, im = cap.read()
+            im = full_frame(im)
             if not ok:
                 break
             shape = im.shape[:2]
