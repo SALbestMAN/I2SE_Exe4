@@ -14,6 +14,27 @@ The first lap, in which the car draws the map, is included if nothing else is wr
 
 All results, also those of the clean drives, are in [docs/conclusions.md](docs/conclusions.md).
 
+## Demo Videos
+
+Two races of 60 seconds on the real car. Left: the car, filmed from above. Right: the control page at the same
+moment, with the camera of the car, Wheel and Speed. The videos have no sound. Click a picture to open the video.
+
+| White board, 9.64 laps | Pink board, 4.79 laps |
+|---|---|
+| [![White board](demo/race_white_track.jpg)](demo/race_white_track.mp4) | [![Pink board](demo/race_pink_track.jpg)](demo/race_pink_track.mp4) |
+
+The warm-up lap at the beginning is not included in the lap counts.
+
+The recorded files of both races are here too:
+
+| Race | Original video | Overlay video | Commands |
+|---|---|---|---|
+| White | [original.mp4](demo/white/original.mp4) | [overlay.mp4](demo/white/overlay.mp4) | [commands.csv](demo/white/commands.csv) |
+| Pink | [original.mp4](demo/pink/original.mp4) | [overlay.mp4](demo/pink/overlay.mp4) | [commands.csv](demo/pink/commands.csv) |
+
+Row `n` of the CSV belongs to picture `n` of both videos. The videos are compressed to keep the repository small;
+no picture was removed.
+
 ## Quick Start
 
 1. Install Python 3.9 or newer.

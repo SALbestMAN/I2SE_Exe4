@@ -18,8 +18,12 @@ map, is included if nothing else is written.
 In the fastest drives the car goes over a side line in a few corners. The clean drives are slower,
 so both are listed.
 
-The driving part of this version is the same as in the drives above. The warm-up lap before the clock was
-tested with recorded videos, not yet on the real car.
+Two more drives, both with the warm-up lap before the clock, were also filmed from above:
+
+| Board | Result | Mode | Video |
+|---|---:|---|---|
+| White | 9.64 laps | Map, 130 / 80, inside the lines | [race_white_track.mp4](../demo/race_white_track.mp4) |
+| Pink | 4.79 laps | Map + auto speed, inside the lines | [race_pink_track.mp4](../demo/race_pink_track.mp4) |
 
 ## What Limits the Car
 
